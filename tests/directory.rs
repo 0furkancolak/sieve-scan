@@ -152,13 +152,32 @@ fn missing_directory_and_unknown_option_fail() {
 }
 
 #[test]
-fn closed_output_is_an_error_and_not_a_crash() {
+fn a_reader_that_stops_early_does_not_change_the_result() {
     let workspace = Workspace::new();
+    let clean = scan_with_closed_output(&workspace, &["--help"]);
+    assert_eq!((clean.code, clean.stderr.as_str()), (Some(CLEAN), ""));
     workspace.write("a.txt", fake_token());
+    let found = scan_with_closed_output(&workspace, &[]);
+    assert_eq!(found.code, Some(FOUND));
+    assert!(!found.stderr.contains("error"), "{found:?}");
+}
+
+fn scan_with_closed_output(workspace: &Workspace, args: &[&str]) -> Scan {
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
-    let output = workspace.scanner().stdout(writer).stderr(Stdio::piped()).output().unwrap();
-    let scan = Scan::from(output);
+    let output = workspace.scanner().args(args).stdout(writer).stderr(Stdio::piped()).output();
+    Scan::from(output.unwrap())
+}
+
+/// `/dev/full` exists only on Linux.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_disk_is_still_an_error() {
+    let workspace = Workspace::new();
+    workspace.write("a.txt", fake_token());
+    let full = fs::File::create("/dev/full").unwrap();
+    let output = workspace.scanner().stdout(full).stderr(Stdio::piped()).output();
+    let scan = Scan::from(output.unwrap());
     assert_eq!(scan.code, Some(FAILED));
-    assert!(scan.stderr.contains("cannot write the report"));
+    assert!(scan.stderr.contains("cannot write the report"), "{scan:?}");
 }

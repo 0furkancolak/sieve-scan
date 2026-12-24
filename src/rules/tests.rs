@@ -2,11 +2,8 @@ use super::*;
 
 /// Fake secrets are joined at run time, so none of them appears in the source.
 fn first_match(text: &str) -> Option<&'static str> {
-    compile().unwrap().into_iter().find_map(|rule| {
-        let captures = rule.regex.captures(text.as_bytes())?;
-        let accepted = rule.accepts(text.as_bytes(), &captures.get(1)?.range());
-        accepted.then_some(rule.id)
-    })
+    let rules = compile().unwrap();
+    rules.iter().find(|rule| rule.secrets_in(text.as_bytes()).next().is_some()).map(|rule| rule.id)
 }
 
 fn assert_rule(expected: &str, parts: &[&str]) {
@@ -256,4 +253,95 @@ fn file_paths_with_placeholders_are_not_values() {
     for value in ["{files}pebble1", "a{b/c1d2e3", "{a}/b$c1d2!", "/etc/x1/y2=z"] {
         assert_rule("quoted-assignment", &["password = \"", value, "\""]);
     }
+}
+
+#[test]
+fn recognizes_assignments_in_other_languages() {
+    let fake = "notreal123X";
+    for (start, end) in [
+        ("os.environ[\"DB_PASSWORD\"] = \"", "\""),
+        ("config['password'] = '", "'"),
+        ("ENV['API_KEY'] ||= '", "'"),
+        ("SECRET_KEY = b\"", "\""),
+        ("SECRET_KEY = r'", "'"),
+        ("SECRET_KEY = f\"", "\""),
+        ("let secret = br#\"", "\"#;"),
+        ("var password string = \"", "\""),
+    ] {
+        assert_rule("quoted-assignment", &[start, fake, end]);
+    }
+}
+
+#[test]
+fn braces_are_ordinary_characters_outside_formatted_strings() {
+    assert_rule("quoted-assignment", &["pwdf:\"", "not{real123", "\""]);
+    assert_rule("quoted-assignment", &["pwd = b\"", "not{real123", "\""]);
+    assert_clean("pwd = f\"not{real123\"");
+    assert_clean(r#"pwd = f\"not{real123\""#);
+}
+
+#[test]
+fn recognizes_php_constants() {
+    for (start, end) in [("define('DB_PASSWORD', '", "');"), ("define(\"DB_PASS\", \"", "\");")] {
+        assert_rule("php-define", &[start, "notreal123X", end]);
+    }
+}
+
+#[test]
+fn ignores_lookups_and_interpolation_in_other_languages() {
+    for text in [
+        "value = os.environ[\"DB_PASSWORD_1\"]",
+        "config['password'] = os.getenv('DB_PASSWORD_1')",
+        "config['password'] = config['old_password_1']",
+        "SECRET_KEY = f\"{prefix}-key-{number1}\"",
+        "SECRET_KEY = rf'{prefix1}_key'",
+        "var password string = os.Getenv(\"DB_PASSWORD_1\")",
+        "define('DB_PASSWORD', getenv('DB_PASSWORD_1'));",
+        "define('LANGUAGE', 'english-1234');",
+    ] {
+        assert_clean(text);
+    }
+}
+
+#[test]
+fn recognizes_passwords_in_connection_strings() {
+    let fake = "notreal123X";
+    for (start, end) in [
+        ("\"Server=x;Password=", "\""),
+        ("\"Server=x;User Id=app;Pwd=", ";Database=y\""),
+        ("'Password=", ";Server=x'"),
+        ("\"host=x user=app password=", "\""),
+    ] {
+        assert_rule("connection-string", &[start, fake, end]);
+    }
+    for text in [
+        "\"Server=x;Password={0}\"",
+        "\"Server=x;Password={password_1}\"",
+        r#"\"Server=x;Password={password_1}\""#,
+        "\"Server=x;Password=${DB_PASSWORD_1};\"",
+        "\"Server=x;Password=\" + password1 + \";\"",
+        "\"Server=x;Password=your-password;\"",
+        "a=\"x\";password=loadPassword1();",
+    ] {
+        assert_clean(text);
+    }
+}
+
+#[test]
+fn names_that_describe_a_secret_are_not_secret() {
+    for text in [
+        "token_count = 1234567890",
+        "maxTokenLimit: 1234567890",
+        "tokenizer: \"gpt2-medium\"",
+        "secret_name: my-app-secret-v2",
+        "\"secretName\": \"my-app-secret-v2\"",
+        "<secretName>my-app-secret-v2</secretName>",
+        "password_length = \"at-least-12\"",
+    ] {
+        assert_clean(text);
+    }
+    assert_rule("unquoted-assignment", &["token = ", "1234567890"]);
+    assert_rule("unquoted-assignment", &["tokenizer_api_key = ", "notreal123X"]);
+    assert_rule("quoted-assignment", &["secret_name_key = \"", "notreal123X", "\""]);
+    assert_rule("github-token", &["secret_name = gh", "p_", &"FAKE0".repeat(8)]);
 }

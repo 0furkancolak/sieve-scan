@@ -88,7 +88,9 @@ veya bilinmeyen kural adı taramayı durdurur; böylece yazım hatası sessizce 
 | `authorization-header` | `Authorization: Bearer ...` (ayrıca `Basic` ve `Token`) |
 | `xml-element` | `<password>...</password>` gibi öğeler |
 | `command-argument` | `--password ...` gibi, boşlukla verilen komut seçenekleri |
-| `quoted-assignment` | `password = "..."` gibi, tırnak içinde atanan veya karşılaştırılan değerler |
+| `connection-string` | `"Server=...;Password=..."` gibi, tırnak içindeki bağlantı dizgileri |
+| `quoted-assignment` | `password = "..."` gibi, tırnak içinde atanan veya karşılaştırılan değerler; `config["password"] = "..."`, `b"..."` ve Go'daki `var password string = "..."` dahil |
+| `php-define` | PHP'de `define('DB_PASSWORD', '...')` |
 | `unquoted-assignment` | `.env` ve YAML'daki gibi tırnaksız değerler |
 | `high-entropy` | Adı ne olursa olsun rastgele görünen 32 ile 200 karakter arası metin |
 
@@ -121,6 +123,12 @@ biter.
 - Atama kuralları adında `password`, `passwd`, `pwd`, `passphrase`, `secret`, `token`, `credential`, `api_key`,
   `access_key`, `private_key`, `auth_key`, `encryption_key`, `signing_key` veya `master_key` geçen değerlere
   bakar. `DB_PASS` ve `dbPass` biçimleri tanınır. Yalın `KEY` tanınmaz, çünkü sıradan eşlemelerde de çok geçer.
+- Adı `count`, `length`, `limit`, `name`, `size`, `tokenizer` veya `type` ile biten değerler (`token_count`,
+  `secretName`) atama kurallarında bildirilmez, çünkü bir şifreyi değil onun özelliğini anlatır.
+- Bir fonksiyona verilen değerler (`setenv("PASSWORD", "...")`, `String::from("...")`, `[]byte("...")`) bildirilmez;
+  `define` bunun dışındadır. Go'da yalnızca `string` türü tanınır.
+- Python'da `f"..."` içinde `{` geçen değerler çalışma anında oluştuğu için bildirilmez.
+- Tırnaksız bir bağlantı dizgisinde `;` ile biten şifre bildirilmez, çünkü sıradan kod satırlarına benzer.
 - Tırnaksız `pass: değer` bildirilmez, çünkü test çıktılarındaki `PASS: test_adı` satırlarına benzer.
 - Tırnaksız `==` karşılaştırmaları bildirilmez, çünkü sağ taraf çoğunlukla bir değişkendir.
 - `$` ile başlayıp yalnızca harf, rakam ve alt çizgiden oluşan değerler değişken sayılır. Tek tırnak içinde bu

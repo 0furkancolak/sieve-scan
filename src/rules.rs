@@ -16,6 +16,11 @@ const MIN_RANDOM_ENTROPY: f64 = 4.5;
 const MAX_RANDOM_LENGTH: usize = 200;
 const MIN_HASH_LENGTH: usize = 32;
 
+/// Endings of names whose value says something about a secret without being one.
+const DESCRIPTIVE_ENDINGS: &[&str] = &["count", "length", "limit", "name", "size", "tokenizer", "type"];
+
+const FORMATTED_PREFIXES: &[&[u8]] = &[b"f", b"fr", b"rf"];
+
 /// What a value must show, beyond matching the pattern, to be reported.
 #[derive(Clone, Copy)]
 enum Evidence {
@@ -25,8 +30,10 @@ enum Evidence {
     NotReference,
     /// Also not a plain word such as `access_token`.
     Literal,
+    /// Also not under a name such as `token_count`, which only describes a secret.
+    Assigned,
     /// Also not a type or a path in source code, such as `base64::Encoded`.
-    BareLiteral,
+    AssignedBare,
     /// Looks randomly generated.
     Random,
 }
@@ -140,7 +147,7 @@ const DEFINITIONS: &[Definition] = &[
     },
     Definition {
         id: "xml-element",
-        evidence: Evidence::Literal,
+        evidence: Evidence::Assigned,
         pattern: concat!(
             r"(?i)<(?:[\w.:-]*",
             keyword!(),
@@ -159,22 +166,46 @@ const DEFINITIONS: &[Definition] = &[
         ),
     },
     Definition {
-        id: "quoted-assignment",
+        id: "connection-string",
         evidence: Evidence::Literal,
+        pattern: concat!(
+            // An opening quote and other settings, as in `"Server=x;Password=..."`.
+            r#"(?i)["'`](?:[\w .-]+=[^;"'`]*[;\s])*?\s*(?:password|pwd)\s*=\s*"#,
+            r#"([^\s;"'`]{7,}[^\s;"'`\\])\s*\\?[;"'`]"#,
+        ),
+    },
+    Definition {
+        id: "quoted-assignment",
+        evidence: Evidence::Assigned,
         pattern: concat!(
             r"(?i)(?:",
             keyword!(),
             r"[\w-]*|",
             abbreviated_password!(),
             r"|\bpass\b)",
-            // Closing quote of the name, then an optional type annotation.
-            r#"\\?["']?\s*(?::\s*&?(?:'static\s+)?\w+\s*=|=>|:=|[!=]?={1,2}|:)"#,
-            r#"\s*\\?["'`]([^\s"'`]{7,}[^\s"'`\\])\\?["'`]"#,
+            // Closing quote and bracket of the name, as in `config["password"]`.
+            r#"\\?["']?\]?"#,
+            // Go puts the type before `=`, Rust and TypeScript after a colon.
+            r#"(?:\s+string\s*=|\s*(?::\s*&?(?:'static\s+)?\w+\s*=|=>|:=|\|\|=|[!=]?={1,2}|:))\s*"#,
+            // Prefix of a Python or Rust literal, as in `b"..."` and `r#"..."#`.
+            r##"(?:[bfru]{1,2}#{0,3})?"##,
+            r#"\\?["'`]([^\s"'`]{7,}[^\s"'`\\])\\?["'`]"#,
+        ),
+    },
+    Definition {
+        id: "php-define",
+        evidence: Evidence::Literal,
+        pattern: concat!(
+            r#"(?i)\bdefine\(\s*["'][\w-]*(?:"#,
+            keyword!(),
+            r"[\w-]*|",
+            abbreviated_password!(),
+            r#")["']\s*,\s*["']([^\s"']{8,})["']"#,
         ),
     },
     Definition {
         id: "unquoted-assignment",
-        evidence: Evidence::BareLiteral,
+        evidence: Evidence::AssignedBare,
         pattern: concat!(
             r"(?i)(?:",
             keyword!(),
@@ -199,19 +230,54 @@ pub struct Rule {
 }
 
 impl Rule {
-    pub fn accepts(&self, line: &[u8], range: &Range<usize>) -> bool {
-        let value = &line[range.clone()];
-        let quoting = Quoting::before(line, range.start);
-        match self.evidence {
-            Evidence::Format => true,
-            Evidence::NotReference => !is_reference(value, quoting),
-            Evidence::Literal => !is_reference(value, quoting) && is_literal_secret(value),
-            Evidence::BareLiteral => {
-                !is_reference(value, quoting)
-                    && !is_type_name(value, &line[range.end..])
-                    && is_literal_secret(value)
+    /// Positions of the values on this line that look like secrets.
+    pub fn secrets_in<'a>(&'a self, line: &'a [u8]) -> impl Iterator<Item = Range<usize>> + 'a {
+        self.regex.captures_iter(line).filter_map(|captures| {
+            let start = captures.get(0)?.start();
+            let secret = captures.get(1)?.range();
+            let candidate = Candidate { line, start, secret };
+            self.evidence.is_met_by(&candidate).then_some(candidate.secret)
+        })
+    }
+}
+
+/// A match on a line. It starts with the name and ends with the secret.
+struct Candidate<'a> {
+    line: &'a [u8],
+    start: usize,
+    secret: Range<usize>,
+}
+
+impl Candidate<'_> {
+    fn value(&self) -> &[u8] {
+        &self.line[self.secret.clone()]
+    }
+
+    fn is_literal(&self) -> bool {
+        let quoting = Quoting::before(self.line, self.secret.start);
+        !is_reference(self.value(), quoting) && is_literal_secret(self.value())
+    }
+
+    fn has_descriptive_name(&self) -> bool {
+        describes_secret(&self.line[self.start..self.secret.start])
+    }
+
+    fn is_type_name(&self) -> bool {
+        is_type_name(self.value(), &self.line[self.secret.end..])
+    }
+}
+
+impl Evidence {
+    fn is_met_by(self, candidate: &Candidate) -> bool {
+        match self {
+            Self::Format => true,
+            Self::NotReference => !is_reference(candidate.value(), Quoting::Other),
+            Self::Literal => candidate.is_literal(),
+            Self::Assigned => candidate.is_literal() && !candidate.has_descriptive_name(),
+            Self::AssignedBare => {
+                candidate.is_literal() && !candidate.has_descriptive_name() && !candidate.is_type_name()
             }
-            Evidence::Random => is_random(value),
+            Self::Random => is_random(candidate.value()),
         }
     }
 }
@@ -230,15 +296,36 @@ fn compile_one(definition: &Definition) -> Result<Rule, regex::Error> {
     Ok(Rule { id: definition.id, regex, evidence: definition.evidence })
 }
 
+/// `text` starts with a name, possibly after the `<` of an XML element.
+fn describes_secret(text: &[u8]) -> bool {
+    let text = text.strip_prefix(b"<").unwrap_or(text);
+    let is_part_of_name = |byte: &u8| is_name_byte(*byte) || *byte == b'-';
+    let end = text.iter().position(|byte| !is_part_of_name(byte)).unwrap_or(text.len());
+    let name = text[..end].to_ascii_lowercase();
+    DESCRIPTIVE_ENDINGS.iter().any(|ending| name.ends_with(ending.as_bytes()))
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Quoting {
     Single,
+    /// A Python literal such as `f"{user}-1"`.
+    Formatted,
     Other,
 }
 
 impl Quoting {
     fn before(line: &[u8], start: usize) -> Self {
-        if line[..start].ends_with(b"'") { Self::Single } else { Self::Other }
+        let Some((quote, before)) = line[..start].split_last() else {
+            return Self::Other;
+        };
+        let before = before.strip_suffix(b"\\").unwrap_or(before);
+        let prefix_length = before.iter().rev().take_while(|byte| byte.is_ascii_alphabetic()).count();
+        let prefix = before[before.len() - prefix_length..].to_ascii_lowercase();
+        match quote {
+            b'"' | b'\'' if FORMATTED_PREFIXES.contains(&prefix.as_slice()) => Self::Formatted,
+            b'\'' => Self::Single,
+            _ => Self::Other,
+        }
     }
 }
 
@@ -248,6 +335,7 @@ fn is_reference(value: &[u8], quoting: Quoting) -> bool {
         || is_wrapped(value, b"%", b"%")
         || is_wrapped(value, b"$(", b")")
         || is_variable(value, quoting)
+        || (quoting == Quoting::Formatted && value.contains(&b'{'))
         || is_path_template(value)
         || contains(value, b"${")
         || contains(value, b"{{")

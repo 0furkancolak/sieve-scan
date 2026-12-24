@@ -74,12 +74,8 @@ impl Detector {
     fn matches_in(&self, line: &[u8]) -> Matches {
         let mut matches = Matches::default();
         for rule in &self.rules {
-            for captures in rule.regex.captures_iter(line) {
-                let Some(secret) = captures.get(1) else {
-                    continue;
-                };
-                let range = secret.range();
-                if !matches.overlaps(&range) && rule.accepts(line, &range) {
+            for range in rule.secrets_in(line) {
+                if !matches.overlaps(&range) {
                     matches.add(rule.id, range);
                 }
             }

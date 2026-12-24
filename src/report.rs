@@ -49,8 +49,8 @@ impl Report {
     }
 
     pub fn write(&self) -> Result<(), ScanError> {
-        self.write_findings(&mut io::stdout().lock())
-            .and_then(|()| self.write_summary(&mut io::stderr().lock()))
+        unless_closed(self.write_findings(&mut io::stdout().lock()))
+            .and_then(|()| unless_closed(self.write_summary(&mut io::stderr().lock())))
             .map_err(|error| ScanError::io("write the report", error))
     }
 
@@ -87,8 +87,17 @@ impl Report {
     }
 }
 
+/// A reader such as `head` may stop early. That is its choice and not a failure.
+fn unless_closed(result: io::Result<()>) -> io::Result<()> {
+    match result {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        other => other,
+    }
+}
+
 pub fn write_text(text: &str) -> Result<(), ScanError> {
-    io::stdout().write_all(text.as_bytes()).map_err(|error| ScanError::io("write the output", error))
+    unless_closed(io::stdout().write_all(text.as_bytes()))
+        .map_err(|error| ScanError::io("write the output", error))
 }
 
 pub fn write_error(error: &ScanError) -> io::Result<()> {
