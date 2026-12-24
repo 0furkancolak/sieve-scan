@@ -28,7 +28,7 @@ impl FakeGit {
     fn with_check(check: &str, diff: &str, cat_file: &str) -> Self {
         let workspace = Workspace::new();
         let script = format!(
-            "#!/bin/sh\necho $$ > \"{}/pid\"\nif [ \"$1\" = rev-parse ]; then\n{check}\nelif [ \"$1\" = diff ]; then\n{diff}\nelse\n{cat_file}\nfi\n",
+            "#!/bin/sh\necho $$ >> \"{}/pids\"\nif [ \"$1\" = rev-parse ]; then\n{check}\nelif [ \"$1\" = diff ]; then\n{diff}\nelse\n{cat_file}\nfi\n",
             workspace.root.display()
         );
         let git = workspace.write("bin/git", script);
@@ -40,25 +40,23 @@ impl FakeGit {
         let path = std::env::var("PATH").unwrap();
         let bin = self.workspace.root.join("bin");
         let mut command = self.workspace.scanner();
-        command.args(["--staged", "--timeout", "1"]).env("PATH", format!("{}:{path}", bin.display()));
+        command.args(["--timeout", "1"]).env("PATH", format!("{}:{path}", bin.display()));
         command
     }
 
     fn scan(&self) -> Scan {
-        Scan::from(self.scanner().output().unwrap())
+        Scan::from(self.scanner().arg("--staged").output().unwrap())
     }
 
-    fn pid(&self) -> Option<String> {
-        let pid = fs::read_to_string(self.workspace.root.join("pid")).ok()?;
-        pid.strip_suffix('\n').map(str::to_owned)
-    }
-
+    /// True if any of the commands that were started is still running.
     fn is_running(&self) -> bool {
-        let pid = self.pid().unwrap();
-        let output = Command::new("ps").args(["-o", "stat=", "-p", &pid]).output().unwrap();
-        let state = String::from_utf8(output.stdout).unwrap();
-        // A zombie has ended and only waits for its parent to collect it.
-        !state.trim().is_empty() && !state.trim().starts_with('Z')
+        let pids = fs::read_to_string(self.workspace.root.join("pids")).unwrap();
+        pids.lines().any(|pid| {
+            let output = Command::new("ps").args(["-o", "stat=", "-p", pid]).output().unwrap();
+            let state = String::from_utf8(output.stdout).unwrap();
+            // A zombie has ended and only waits for its parent to collect it.
+            !state.trim().is_empty() && !state.trim().starts_with('Z')
+        })
     }
 }
 
@@ -82,6 +80,42 @@ fn git_that_ends_early_always_gives_the_same_message() {
     let git = FakeGit::new(LIST_ONE_FILE, "exit 0");
     for _ in 0..20 {
         assert_eq!(git.scan().stderr, "error: git: stopped unexpectedly\n");
+    }
+}
+
+/// Runs a separate body for each command that `--history` starts.
+fn fake_history(rev_list: &str, diff_tree: &str) -> FakeGit {
+    let body = format!(
+        "case \"$1\" in\nrev-list) {rev_list} ;;\ndiff-tree) {diff_tree} ;;\n*) {ONLY_ALLOWLIST} ;;\nesac"
+    );
+    FakeGit::new("exit 1", &body)
+}
+
+fn scan_history(git: &FakeGit) -> Scan {
+    Scan::from(git.scanner().arg("--history").output().unwrap())
+}
+
+#[test]
+fn a_hanging_history_command_is_stopped() {
+    let wait_for_input = "exec grep no-such-request";
+    for git in [
+        fake_history("exec sleep 60", wait_for_input),
+        fake_history("exit 0", "exec sleep 60"),
+        fake_history("exit 0", "exec sleep 60 >&-"),
+    ] {
+        let scan = scan_history(&git);
+        scan.assert(FAILED, "");
+        assert!(scan.stderr.contains("did not answer within 1 seconds"), "{scan:?}");
+        assert!(!git.is_running());
+    }
+}
+
+#[test]
+fn a_history_list_that_fails_is_not_reported_as_clean() {
+    for git in [fake_history("exit 3", "exit 0"), fake_history("exit 0", "exit 3")] {
+        let scan = scan_history(&git);
+        scan.assert(FAILED, "");
+        assert!(scan.stderr.contains("command failed"), "{scan:?}");
     }
 }
 
@@ -128,8 +162,13 @@ fn missing_git_is_an_error() {
 fn killing_the_scan_leaves_no_git_process_behind() {
     // Reads requests and keeps its output open like the real command, but never answers.
     let git = FakeGit::new(LIST_ONE_FILE, "echo ready > \"$0.ready\"; exec grep no-such-request");
-    let mut scanner =
-        git.scanner().args(["--timeout", "60"]).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    let mut scanner = git
+        .scanner()
+        .args(["--staged", "--timeout", "60"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
     let ready = git.workspace.root.join("bin/git.ready");
     wait_until("git waits for requests", || ready.exists());
     assert!(git.is_running());

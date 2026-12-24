@@ -7,32 +7,35 @@ use crate::error::ScanError;
 
 const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(5);
 
+/// Reads nothing and prints messages to our own stderr unless changed.
+pub fn git(arguments: &[&str]) -> Command {
+    let mut command = Command::new("git");
+    command
+        .args(arguments)
+        // A partial clone must not start a download, or a password prompt, from a hook.
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped());
+    command
+}
+
 /// A running git command that is killed and reaped if it is dropped early.
 pub struct GitProcess {
     child: Child,
 }
 
 impl GitProcess {
-    /// `errors` decides where the messages git prints to its stderr go.
-    pub fn spawn(args: &[&str], errors: Stdio) -> Result<Self, ScanError> {
-        let child = Command::new("git")
-            .args(args)
-            // A partial clone must not start a download, or a password prompt, from a hook.
-            .env("GIT_NO_LAZY_FETCH", "1")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(errors)
-            .spawn()
-            .map_err(|error| ScanError::io("run git", error))?;
+    pub fn spawn(command: &mut Command) -> Result<Self, ScanError> {
+        let child = command.spawn().map_err(|error| ScanError::io("run git", error))?;
         Ok(Self { child })
     }
 
-    pub fn take_pipes(&mut self) -> Result<(ChildStdin, ChildStdout), ScanError> {
-        self.child
-            .stdin
-            .take()
-            .zip(self.child.stdout.take())
-            .ok_or_else(|| ScanError::Git("its input and output are not available".to_owned()))
+    pub fn take_input(&mut self) -> Result<ChildStdin, ScanError> {
+        self.child.stdin.take().ok_or_else(|| ScanError::Git("its input is not available".to_owned()))
+    }
+
+    pub fn take_output(&mut self) -> Result<ChildStdout, ScanError> {
+        self.child.stdout.take().ok_or_else(|| ScanError::Git("its output is not available".to_owned()))
     }
 
     pub fn take_errors(&mut self) -> Result<ChildStderr, ScanError> {

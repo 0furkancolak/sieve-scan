@@ -4,7 +4,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
-use super::process::{GitProcess, receive};
+use super::process::{GitProcess, git, receive};
 use super::unexpected_answer;
 use crate::content::{self, Content};
 use crate::error::ScanError;
@@ -14,6 +14,11 @@ mod tests;
 
 const MAX_HEADER_BYTES: u64 = 4096;
 
+struct Request {
+    object: String,
+    max_bytes: u64,
+}
+
 type Answer = io::Result<Option<Content>>;
 
 /// One `git cat-file --batch` process that answers a request at a time.
@@ -22,25 +27,25 @@ type Answer = io::Result<Option<Content>>;
 /// blocking work and this side waits on a channel instead.
 pub struct BlobReader {
     process: GitProcess,
-    requests: Sender<String>,
+    requests: Sender<Request>,
     answers: Receiver<Answer>,
     timeout: Duration,
 }
 
 impl BlobReader {
-    pub fn start(timeout: Duration, max_bytes: u64) -> Result<Self, ScanError> {
-        let mut process = GitProcess::spawn(&["cat-file", "--batch"], Stdio::inherit())?;
-        let (stdin, stdout) = process.take_pipes()?;
+    pub fn start(timeout: Duration) -> Result<Self, ScanError> {
+        let mut process = GitProcess::spawn(git(&["cat-file", "--batch"]).stdin(Stdio::piped()))?;
+        let (stdin, stdout) = (process.take_input()?, process.take_output()?);
         let (requests, incoming) = mpsc::channel();
         let (outgoing, answers) = mpsc::channel();
-        thread::spawn(move || serve(stdin, BufReader::new(stdout), &incoming, &outgoing, max_bytes));
+        thread::spawn(move || serve(stdin, BufReader::new(stdout), &incoming, &outgoing));
         Ok(Self { process, requests, answers, timeout })
     }
 
     /// Returns `None` if the index or the object database has no such object.
-    pub fn read(&mut self, object: &str) -> Result<Option<Content>, ScanError> {
+    pub fn read(&mut self, object: &str, max_bytes: u64) -> Result<Option<Content>, ScanError> {
         // If the thread is gone, `receive` reports it.
-        let _ = self.requests.send(object.to_owned());
+        let _ = self.requests.send(Request { object: object.to_owned(), max_bytes });
         receive(&self.answers, self.timeout)?.map_err(describe_failure)
     }
 
@@ -64,11 +69,10 @@ fn describe_failure(error: io::Error) -> ScanError {
 fn serve(
     mut stdin: impl Write,
     mut stdout: impl BufRead,
-    requests: &Receiver<String>,
+    requests: &Receiver<Request>,
     answers: &Sender<Answer>,
-    max_bytes: u64,
 ) {
-    for object in requests {
+    for Request { object, max_bytes } in requests {
         let answer = writeln!(stdin, "{object}")
             .and_then(|()| stdin.flush())
             .and_then(|()| read_answer(&mut stdout, max_bytes));

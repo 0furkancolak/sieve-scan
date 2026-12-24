@@ -8,6 +8,7 @@ pub enum ScanError {
     Io { action: String, source: io::Error },
     Settings { line: usize, reason: String },
     SettingsFile(String),
+    Baseline(String),
     Git(String),
     GitTimeout(Duration),
     Rule(regex::Error),
@@ -30,6 +31,7 @@ impl fmt::Display for ScanError {
             Self::SettingsFile(reason) => {
                 write!(f, "{}: {reason}", crate::settings::FILE_NAME)
             }
+            Self::Baseline(reason) => write!(f, "{reason}"),
             Self::Git(reason) => write!(f, "git: {reason}"),
             Self::GitTimeout(limit) => {
                 write!(f, "git did not answer within {} seconds", limit.as_secs())

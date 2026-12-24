@@ -1,0 +1,65 @@
+mod support;
+
+use serde_json::{Value, json};
+use support::{CLEAN, FAILED, FOUND, Scan, Workspace, fake_token};
+
+fn parse(scan: &Scan) -> Value {
+    serde_json::from_str(&scan.stdout).unwrap_or_else(|error| panic!("{error}: {scan:?}"))
+}
+
+#[test]
+fn describes_findings_without_the_secret() {
+    let workspace = Workspace::new();
+    workspace.write("a \"b\"\n\u{1b}ş.txt", format!("\n{}", fake_token()));
+    workspace.write("binary", "\0");
+    let scan = workspace.scan(&["--format", "json"]);
+    assert_eq!(scan.code, Some(FOUND));
+    let expected = json!({
+        "findings": [{
+            "commit": null,
+            "path": "a \"b\"\n\u{1b}ş.txt",
+            "line": 2,
+            "rule": "github-token",
+            "masked": "ghp_****",
+        }],
+        "accepted": 0,
+        "files_scanned": 1,
+        "skipped_binary": 1,
+        "skipped_too_large": [],
+        "unreadable": [],
+        "warnings": [],
+    });
+    assert_eq!(parse(&scan), expected);
+    assert_eq!(scan.stderr, "");
+    assert!(!scan.stdout.contains("FAKE"));
+}
+
+#[test]
+fn is_valid_without_findings_and_lists_skipped_files() {
+    let workspace = Workspace::new();
+    workspace.write("a.txt", "12345");
+    let scan = workspace.scan(&["--format", "json", "--max-size", "4"]);
+    assert_eq!(scan.code, Some(CLEAN));
+    let report = parse(&scan);
+    assert_eq!(report["findings"], json!([]));
+    assert_eq!(report["skipped_too_large"], json!(["a.txt"]));
+}
+
+#[test]
+fn history_findings_name_the_full_commit() {
+    let workspace = Workspace::repository();
+    workspace.write("a.txt", fake_token());
+    workspace.git(&["add", "."]);
+    workspace.git(&["commit", "--quiet", "--message", "add"]);
+    let report = parse(&workspace.scan(&["--history", "--format", "json"]));
+    let commit = report["findings"][0]["commit"].as_str().unwrap();
+    assert_eq!(commit.len(), 40);
+}
+
+#[test]
+fn text_is_the_default_and_other_formats_are_rejected() {
+    let workspace = Workspace::new();
+    workspace.scan(&["--format", "text"]).assert(CLEAN, "");
+    workspace.scan(&["--format", "xml"]).assert(FAILED, "");
+    workspace.scan(&["--format"]).assert(FAILED, "");
+}

@@ -18,6 +18,8 @@ pub struct Report {
     pub binary: usize,
     pub too_large: Vec<String>,
     pub unreadable: Vec<String>,
+    /// Reasons why the result may be incomplete.
+    pub warnings: Vec<String>,
     pub max_bytes: u64,
 }
 
@@ -30,6 +32,7 @@ impl Report {
             binary: 0,
             too_large: Vec::new(),
             unreadable: Vec::new(),
+            warnings: Vec::new(),
             max_bytes,
         }
     }

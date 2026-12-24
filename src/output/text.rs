@@ -20,6 +20,9 @@ pub fn write_findings(report: &Report, out: &mut impl Write) -> io::Result<()> {
 }
 
 pub fn write_summary(report: &Report, out: &mut impl Write) -> io::Result<()> {
+    for warning in &report.warnings {
+        writeln!(out, "warning: {}", printable(warning))?;
+    }
     for path in &report.too_large {
         writeln!(out, "warning: skipped {}: larger than {} bytes", printable(path), report.max_bytes)?;
     }

@@ -68,6 +68,15 @@ fn allowlist_counts_only_when_it_is_staged() {
 }
 
 #[test]
+fn a_small_size_limit_does_not_apply_to_the_settings() {
+    let workspace = Workspace::repository();
+    workspace.write("a.txt", fake_token());
+    workspace.write(".sieve-scan-allow", "path a.txt\n");
+    workspace.git(&["add", "."]);
+    workspace.scan(&["--staged", "--max-size", "1"]).assert(CLEAN, "");
+}
+
+#[test]
 fn continues_after_binary_and_oversized_files() {
     let workspace = Workspace::repository();
     workspace.write("1-large.txt", " ".repeat(LIMIT + 1));

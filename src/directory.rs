@@ -1,10 +1,12 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::content;
 use crate::detector::Detector;
 use crate::error::ScanError;
+use crate::git;
 use crate::report::Report;
 use crate::settings::Settings;
 
@@ -15,6 +17,23 @@ struct Entry {
     path: PathBuf,
     /// Relative to the scan root, used for reports and the settings.
     name: String,
+}
+
+/// Scans only what git tracks or would add.
+pub fn scan_not_ignored(root: &Path, timeout: Duration, mut report: Report) -> Result<Report, ScanError> {
+    git::check_repository(root, timeout)?;
+    let detector = Detector::new(Settings::load(root)?)?;
+    for file in git::files_not_ignored(root, timeout)? {
+        let entry = Entry { path: root.join(&file), name: file.to_string_lossy().into_owned() };
+        match visit(&entry, &detector, &mut report) {
+            // A submodule or another repository. Its files are its own business.
+            Ok(_children) => {}
+            // Deleted, but the deletion is not staged yet.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => report.add_unreadable(&entry.name, &error),
+        }
+    }
+    Ok(report)
 }
 
 pub fn scan(root: &Path, mut report: Report) -> Result<Report, ScanError> {

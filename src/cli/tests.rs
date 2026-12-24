@@ -14,7 +14,8 @@ fn options(words: &[&str]) -> Options {
 #[test]
 fn scans_current_directory_by_default() {
     let expected = Options {
-        source: Source::Path(PathBuf::from(".")),
+        source: Source::Path { path: PathBuf::from("."), selection: Selection::AllFiles },
+        baseline: BaselineUse::None,
         format: Format::Text,
         max_bytes: DEFAULT_MAX_BYTES,
         timeout: DEFAULT_TIMEOUT,
@@ -24,7 +25,16 @@ fn scans_current_directory_by_default() {
 
 #[test]
 fn selects_the_source() {
-    assert_eq!(options(&["src/a.rs"]).source, Source::Path(PathBuf::from("src/a.rs")));
+    let path = PathBuf::from("src/a.rs");
+    assert_eq!(options(&["src/a.rs"]).source, Source::Path { path, selection: Selection::AllFiles });
+    let path = PathBuf::from(".");
+    assert_eq!(
+        options(&["--respect-gitignore"]).source,
+        Source::Path { path, selection: Selection::NotIgnored }
+    );
+    assert_eq!(options(&["--history"]).source, Source::History { since: None });
+    let since = Some("main~3".to_owned());
+    assert_eq!(options(&["--history", "--since", "main~3"]).source, Source::History { since });
     assert_eq!(options(&["-"]).source, Source::Stdin);
     let staged = options(&["--staged", "--timeout", "5"]);
     assert_eq!((staged.source, staged.timeout), (Source::Staged, Duration::from_secs(5)));
@@ -42,7 +52,7 @@ fn reads_sizes_with_units() {
 
 #[test]
 fn rejects_invalid_combinations() {
-    let invalid: [&[&str]; 11] = [
+    let invalid: [&[&str]; 20] = [
         &["--unknown"],
         &["a", "b"],
         &["--staged", "a"],
@@ -54,8 +64,24 @@ fn rejects_invalid_combinations() {
         &["--staged", "--timeout", "3601"],
         &["--format", "xml"],
         &["--max-size"],
+        &["--baseline"],
+        &["--baseline", "a", "--write-baseline", "b"],
+        &["--history", "--staged"],
+        &["--history", "a"],
+        &["--since", "HEAD"],
+        &["--history", "--since"],
+        &["--staged", "--respect-gitignore"],
+        &["--history", "--respect-gitignore"],
+        &["-", "--respect-gitignore"],
     ];
     for words in invalid {
         assert!(parse_words(words).is_err(), "{words:?} was accepted");
     }
+}
+
+#[test]
+fn reads_baseline_options() {
+    let path = PathBuf::from("known.txt");
+    assert_eq!(options(&["--baseline", "known.txt"]).baseline, BaselineUse::Compare(path.clone()));
+    assert_eq!(options(&["--write-baseline", "known.txt"]).baseline, BaselineUse::Write(path));
 }

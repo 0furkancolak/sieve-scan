@@ -1,3 +1,4 @@
+mod baseline;
 mod cli;
 mod content;
 mod detector;
@@ -6,6 +7,7 @@ mod entropy;
 mod error;
 mod git;
 mod glob;
+mod history;
 mod output;
 mod report;
 mod rules;
@@ -17,7 +19,7 @@ mod staged;
 
 use std::process::ExitCode;
 
-use cli::{Command, Options};
+use cli::{BaselineUse, Command, Options};
 use error::ScanError;
 
 fn main() -> ExitCode {
@@ -35,7 +37,12 @@ fn main() -> ExitCode {
 }
 
 fn scan(options: &Options) -> Result<ExitCode, ScanError> {
-    let report = scan::run(options)?;
+    let mut report = scan::run(options)?;
+    match &options.baseline {
+        BaselineUse::None => {}
+        BaselineUse::Compare(path) => baseline::apply(path, &mut report)?,
+        BaselineUse::Write(path) => baseline::write(path, &mut report)?,
+    }
     output::write_report(&report, options.format)?;
     Ok(ExitCode::from(report.exit_code()))
 }

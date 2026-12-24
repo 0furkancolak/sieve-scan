@@ -22,6 +22,13 @@ impl Secret {
         Self { value: value.to_vec(), continuation: continuation.to_vec() }
     }
 
+    /// Everything that tells this secret from another. The length keeps the two parts
+    /// apart. For hashing only.
+    pub fn identity(&self) -> Vec<u8> {
+        let length = (self.value.len() as u64).to_le_bytes();
+        [length.as_slice(), &self.value, &self.continuation].concat()
+    }
+
     /// Never reveals the length, and reveals at most the first four bytes.
     pub fn masked(&self) -> String {
         if self.value.len() < MIN_LENGTH_FOR_PREFIX {

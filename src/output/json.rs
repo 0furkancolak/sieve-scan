@@ -14,7 +14,8 @@ pub fn write(report: &Report, out: &mut impl Write) -> io::Result<()> {
     writeln!(out, "  \"files_scanned\": {},", report.scanned)?;
     writeln!(out, "  \"skipped_binary\": {},", report.binary)?;
     writeln!(out, "  \"skipped_too_large\": {},", strings(&report.too_large))?;
-    writeln!(out, "  \"unreadable\": {}", strings(&report.unreadable))?;
+    writeln!(out, "  \"unreadable\": {},", strings(&report.unreadable))?;
+    writeln!(out, "  \"warnings\": {}", strings(&report.warnings))?;
     writeln!(out, "}}")?;
     out.flush()
 }

@@ -1,45 +1,32 @@
-//! Reads the index through the `git` program, with a time limit on every answer.
+//! Reads repositories through the `git` program, with a time limit on every answer.
 
 mod blobs;
+mod changes;
 mod process;
+mod raw_diff;
 
+use std::ffi::OsString;
 use std::io::{self, Read};
+use std::os::unix::ffi::OsStringExt;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
 use crate::error::ScanError;
-use process::{GitProcess, receive};
+use process::{GitProcess, git, receive};
 
 pub use blobs::BlobReader;
-
-#[cfg(test)]
-mod tests;
+pub use changes::{Changes, HistoryRange};
+pub use raw_diff::{ChangedFile, Record};
 
 const MAX_OUTPUT_BYTES: u64 = 64 * 1024 * 1024;
-const REGULAR_FILE_MODE: &str = "100";
-const LIST_STAGED: &[&str] = &[
-    "diff",
-    "--cached",
-    "--raw",
-    "-z",
-    "--no-abbrev",
-    "--no-renames",
-    "--no-relative",
-    "--no-ext-diff",
-    "--diff-filter=ACMT",
-];
-
-#[derive(Debug, PartialEq)]
-pub struct StagedFile {
-    pub path: String,
-    pub object: String,
-}
 
 /// Fails with the reason git gives, for example outside a repository.
-pub fn check_repository(timeout: Duration) -> Result<(), ScanError> {
-    let mut process = GitProcess::spawn(&["rev-parse", "--git-dir"], Stdio::piped())?;
+pub fn check_repository(directory: &Path, timeout: Duration) -> Result<(), ScanError> {
+    let mut command = git(&["rev-parse", "--git-dir"]);
+    let mut process = GitProcess::spawn(command.current_dir(directory).stderr(Stdio::piped()))?;
     let errors = read_all(process.take_errors()?, timeout)?;
     match (process.finish(timeout), first_error(&errors)) {
         (Err(ScanError::Git(_)), Some(reason)) => Err(ScanError::Git(reason)),
@@ -53,13 +40,44 @@ fn first_error(errors: &[u8]) -> Option<String> {
     Some(line.strip_prefix("fatal: ").unwrap_or(line).to_owned())
 }
 
-/// Added, copied, modified and type-changed files, relative to the repository root.
-pub fn staged_files(timeout: Duration) -> Result<Vec<StagedFile>, ScanError> {
-    let mut process = GitProcess::spawn(LIST_STAGED, Stdio::inherit())?;
-    let (_, stdout) = process.take_pipes()?;
-    let output = read_all(stdout, timeout)?;
+/// Turns a name such as `main~3` into the id of a commit.
+pub fn resolve_commit(name: &str, timeout: Duration) -> Result<String, ScanError> {
+    let unknown = || ScanError::Git(format!("unknown commit {name:?}"));
+    let commit = format!("{name}^{{commit}}");
+    let mut command = git(&["rev-parse", "--verify", "--quiet", "--end-of-options", &commit]);
+    let output = run(command.stderr(Stdio::null()), timeout).map_err(|error| match error {
+        ScanError::Git(_) => unknown(),
+        other => other,
+    })?;
+    // Older versions of git repeat the option in the output.
+    let id = String::from_utf8_lossy(&output).lines().last().unwrap_or_default().to_owned();
+    if id.is_empty() || name.is_empty() { Err(unknown()) } else { Ok(id) }
+}
+
+/// A shallow clone lacks older commits. CI services often create one.
+pub fn is_shallow(timeout: Duration) -> Result<bool, ScanError> {
+    let output = run(&mut git(&["rev-parse", "--is-shallow-repository"]), timeout)?;
+    Ok(output.trim_ascii() == b"true")
+}
+
+/// Files git tracks or would add, relative to the directory and in order.
+pub fn files_not_ignored(directory: &Path, timeout: Duration) -> Result<Vec<PathBuf>, ScanError> {
+    let mut command = git(&["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+    let output = run(command.current_dir(directory), timeout)?;
+    let names = output.split(|&byte| byte == 0).filter(|name| !name.is_empty());
+    let mut files: Vec<PathBuf> =
+        names.map(|name| PathBuf::from(OsString::from_vec(name.to_vec()))).collect();
+    files.sort();
+    // A file with a merge conflict is listed once for each version.
+    files.dedup();
+    Ok(files)
+}
+
+fn run(command: &mut std::process::Command, timeout: Duration) -> Result<Vec<u8>, ScanError> {
+    let mut process = GitProcess::spawn(command)?;
+    let output = read_all(process.take_output()?, timeout)?;
     process.finish(timeout)?;
-    parse_raw_diff(&output).ok_or_else(|| ScanError::Git("unexpected output from git diff".to_owned()))
+    Ok(output)
 }
 
 /// Reads in a thread, because pipes have no read timeout in the standard library.
@@ -76,27 +94,6 @@ fn read_bounded(source: impl Read) -> io::Result<Vec<u8>> {
         return Err(io::Error::other("the output is too large"));
     }
     Ok(output)
-}
-
-/// Each entry is `:<old mode> <new mode> <old id> <new id> <status>\0<path>\0`.
-fn parse_raw_diff(output: &[u8]) -> Option<Vec<StagedFile>> {
-    let mut files = Vec::new();
-    let mut fields = output.split_inclusive(|&byte| byte == 0);
-    while let Some(header) = fields.next() {
-        let header = std::str::from_utf8(header.strip_suffix(b"\0")?).ok()?;
-        let path = fields.next()?.strip_suffix(b"\0")?;
-        let mut columns = header.strip_prefix(':')?.split(' ').skip(1);
-        let mode = columns.next()?;
-        let object = columns.nth(1)?;
-        // Submodules and symlinks have no file content to scan.
-        if mode.starts_with(REGULAR_FILE_MODE) {
-            files.push(StagedFile {
-                path: String::from_utf8_lossy(path).into_owned(),
-                object: object.to_owned(),
-            });
-        }
-    }
-    Some(files)
 }
 
 fn unexpected_answer() -> io::Error {
