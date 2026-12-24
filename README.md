@@ -1,5 +1,122 @@
 # secret-scan
 
-Kodda şifre ve anahtar arar (küçük gitleaks).
+Kodda unutulmuş şifre ve anahtarları arayan küçük bir komut satırı aracı (küçük bir gitleaks). Bir dizini
+ya da yalnızca git'e eklenmiş (staged) dosyaları tarar. Bulduğu değeri hiçbir zaman tam yazmaz. Bir şey
+bulduğunda sıfırdan farklı kodla çıktığı için pre-commit kancası olarak kullanılabilir.
 
-Henüz yazılmadı. Görev tanımı: [TASK.md](TASK.md)
+## Çalıştırma
+
+Rust ve `git` gerekir. Kurmak için `cargo install --locked --path .` komutunu kullanabilirsiniz.
+
+```console
+$ secret-scan proje
+.env:1: unquoted-assignment ****
+src/config.rs:2: github-token ghp_****
+findings: 2, files scanned: 3, skipped: 1 binary, 0 too large, 0 unreadable
+```
+
+| Komut | Ne yapar |
+| --- | --- |
+| `secret-scan [DİZİN]` | Dizini tarar. Dizin verilmezse bulunulan dizini kullanır. |
+| `secret-scan --staged` | Commit'e girecek dosyaları git index'inden okuyup tarar. |
+| `secret-scan --staged --timeout 10` | git 10 saniye yanıt vermezse durur (varsayılan 30, en çok 3600). |
+
+Bulgular standart çıktıya, özet ve uyarılar standart hataya yazılır.
+
+| Çıkış kodu | Anlamı |
+| --- | --- |
+| 0 | Bir şey bulunmadı. |
+| 1 | En az bir bulgu var. |
+| 2 | Tarama yapılamadı ya da bazı dosyalar okunamadı. |
+
+### Pre-commit kancası
+
+Araç kancayı kendisi kurmaz. Projenizde `.git/hooks/pre-commit` dosyasını şu içerikle oluşturabilirsiniz:
+
+```sh
+#!/bin/sh
+exec secret-scan --staged
+```
+
+Dosyanın çalıştırılabilir olması gerekir: `chmod +x .git/hooks/pre-commit`. Bundan sonra bulgu varken
+`git commit` durur. Kancayı tek seferliğine atlamak için `git commit --no-verify` kullanılabilir.
+
+### İzin listesi
+
+Yanlış alarmlar üç yolla susturulabilir:
+
+- **Satır:** Satırın herhangi bir yerine `secret-scan:allow` yorumu eklenir. Yalnızca o satırı etkiler.
+- **Yol ve kural:** Taranan dizinin kökündeki `.secret-scan-allow` dosyasına yazılır.
+
+```text
+# Bir dizinin tamamı
+path tests/fixtures/
+# Her derinlikteki .snap dosyaları
+path **/*.snap
+# Bir kuralın tamamı
+rule high-entropy
+```
+
+Yollar tarama köküne göredir. `*` ve `?` tek bir dizin adının içinde kalır, `**` dizinleri de aşar. Hatalı satır
+veya bilinmeyen kural adı taramayı durdurur; böylece yazım hatası sessizce geçmez.
+
+`--staged` modunda izin listesi de index'ten okunur. Dosyayı değiştirdikten sonra `git add .secret-scan-allow`
+çalıştırmadıkça değişiklik etkili olmaz.
+
+## Nasıl çalışır
+
+1. Dosyalar toplanır. Dizin modunda alt dizinler gezilir, `.git` atlanır, sembolik bağlar izlenmez. Staged
+   modunda liste `git diff --cached`, içerik tek bir `git cat-file --batch` sürecinden okunur. Çalışma
+   dizinindeki kopyaya bakılmaz.
+2. İlk 8000 baytında sıfır baytı olan dosyalar ikili sayılıp atlanır. 5 MiB'tan büyük metin dosyaları
+   uyarı yazılarak atlanır.
+3. Her satır aşağıdaki kurallardan geçer. Aynı değer birden çok kurala uyarsa yalnızca en özel kural yazılır.
+4. İzin listesi uygulanır ve değer maskelenir. 20 bayttan kısa değerler tamamen gizlenir, uzunların yalnızca ilk
+   4 baytı görünür. Uzunluk hiç gösterilmez.
+
+| Kural | Aradığı |
+| --- | --- |
+| `private-key` | PEM ve PGP özel anahtar başlıkları |
+| `aws-access-key-id`, `aws-secret-access-key` | AWS anahtarları |
+| `github-token`, `gitlab-token`, `npm-token` | Geliştirici hizmetlerinin token'ları |
+| `slack-token`, `slack-webhook`, `telegram-bot-token` | Mesajlaşma hizmetleri |
+| `stripe-key`, `google-api-key`, `anthropic-api-key`, `openai-api-key` | API anahtarları |
+| `jwt` | İmzalı JSON Web Token |
+| `url-password` | `sema://kullanici:<sifre>@sunucu` biçimindeki şifreler |
+| `quoted-assignment` | `password = "..."` gibi, tırnak içinde atanan değerler |
+| `unquoted-assignment` | `.env` ve YAML'daki gibi tırnaksız değerler |
+| `high-entropy` | Adı ne olursa olsun rastgele görünen 32 ile 200 karakter arası metin |
+
+`high-entropy`, bayt başına Shannon entropisi en az 4,5 bit olan ve küçük harf, büyük harf ve rakamı birlikte
+içeren metni bildirir. Onaltılık özetler (commit, SHA-256) bu eşiğe ulaşamaz.
+
+git her yanıtı `--timeout` süresi içinde vermelidir. Süre dolarsa git süreci sonlandırılır ve tarama 2 koduyla
+biter.
+
+## Sınırlar
+
+- Kurallar kalıba dayanır. Yanlış alarm ve gözden kaçan değer olabilir; bulunan anahtarın geçerli olup olmadığı
+  denenmez.
+- git geçmişi taranmaz. Yalnızca dizindeki ya da index'teki son hal okunur.
+- `--staged`, değişen satırları değil, eklenmiş dosyanın tamamını tarar. Dosyadaki eski bir değer de bildirilir.
+- Dizin modu `.gitignore` dosyasına bakmaz, çünkü `.env` gibi dosyalar genellikle oradadır. `target/` veya
+  `node_modules/` gibi dizinler izin listesine eklenebilir.
+- `.secret-scan-allow` yalnızca taranan dizinin kökünden okunur, üst dizinlerde aranmaz.
+- Atama kuralları 8 karakterden kısa, boşluk içeren ya da yalnızca harften oluşan değerleri bildirmez. Tırnaksız
+  değerlerde nokta, virgül, parantez gibi işaretler de kod sayılır ve bildirilmez.
+- Sembolik bağlar ve alt modüller iki modda da taranmaz.
+- Birden çok satıra bölünmüş değerler birleştirilmez. Özel anahtarlar başlık satırından tanınır.
+- UTF-16 dosyalar sıfır baytı içerdiği için ikili sayılır. Arşivlerin içi açılmaz.
+- 5 MiB sınırı ayarlanamaz. Sınırı aşan dosya uyarı olarak yazılır ama çıkış kodunu değiştirmez.
+- Yalnızca Unix benzeri sistemler hedeflenir. Linux'ta denendi. macOS'a özgü kod yoktur, ancak macOS'ta
+  **denenmedi**.
+
+## Geliştirme
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+Testlerdeki sahte anahtarlar çalışma anında parçalardan birleştirilir. Testler ağa çıkmaz.
