@@ -31,7 +31,11 @@ fn main() -> ExitCode {
 fn run() -> Result<ExitCode, ScanError> {
     let report = match cli::parse(std::env::args_os().skip(1))? {
         Command::Help => {
-            report::write_help(cli::HELP)?;
+            report::write_text(cli::HELP)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        Command::Version => {
+            report::write_text(cli::VERSION)?;
             return Ok(ExitCode::SUCCESS);
         }
         Command::Directory { root } => directory::scan(&root)?,

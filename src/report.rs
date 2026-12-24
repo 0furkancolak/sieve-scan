@@ -11,6 +11,7 @@ mod tests;
 const EXIT_CLEAN: u8 = 0;
 const EXIT_FOUND: u8 = 1;
 pub const EXIT_ERROR: u8 = 2;
+const HINT: &str = "hint: for a false alarm, add a `sieve-scan:allow` comment to the line or a path to .sieve-scan-allow, see --help";
 
 #[derive(Default)]
 pub struct Report {
@@ -78,12 +79,16 @@ impl Report {
             self.binary,
             self.too_large.len(),
             self.unreadable.len(),
-        )
+        )?;
+        if !self.findings.is_empty() {
+            writeln!(out, "{HINT}")?;
+        }
+        Ok(())
     }
 }
 
-pub fn write_help(help: &str) -> Result<(), ScanError> {
-    io::stdout().write_all(help.as_bytes()).map_err(|error| ScanError::io("write the help text", error))
+pub fn write_text(text: &str) -> Result<(), ScanError> {
+    io::stdout().write_all(text.as_bytes()).map_err(|error| ScanError::io("write the output", error))
 }
 
 pub fn write_error(error: &ScanError) -> io::Result<()> {

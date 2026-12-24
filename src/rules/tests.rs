@@ -200,3 +200,60 @@ fn names_that_only_contain_pass_are_not_secret() {
         assert_clean(text);
     }
 }
+
+#[test]
+fn letters_of_every_alphabet_count_as_plain_words() {
+    for word in [
+        "Şifreniz",
+        "çözüm",
+        "güçlü_şifre",
+        "Парольный",
+        "密码不能为空请重新输入",
+        // Decomposed letters: a base letter followed by a combining mark.
+        "s\u{327}ifreniz_go\u{308}ster",
+    ] {
+        assert_clean(&format!("password: {word}"));
+        assert_clean(&format!("password = \"{word}\""));
+        assert_clean(&format!("<password>{word}</password>"));
+        assert_clean(&format!("tool --password {word}"));
+    }
+}
+
+#[test]
+fn length_is_counted_in_characters() {
+    assert_clean("password = \"şğüçö1!\"");
+    assert_rule("quoted-assignment", &["password = \"", "şğüçöı1!", "\""]);
+}
+
+#[test]
+fn mixed_values_with_other_alphabets_are_still_reported() {
+    for value in ["Gizli_Şifre9!", "çokgizli42", "Пароль123!", "密码不是真的的123!"] {
+        assert_rule("quoted-assignment", &["password = \"", value, "\""]);
+        assert_rule("unquoted-assignment", &["password: ", value]);
+    }
+}
+
+#[test]
+fn rust_types_are_not_values() {
+    for text in [
+        "let private_key: Pkcs8V1Der = load();",
+        "let private_key: Pkcs8V1Der=load();",
+        "token: base64::Encoded",
+        "let secret = sha2::digest::Output",
+    ] {
+        assert_clean(text);
+    }
+    assert_rule("unquoted-assignment", &["token: ", "Pkcs8V1Der"]);
+    assert_rule("unquoted-assignment", &["token: ", "abc::12/xyz"]);
+    assert_rule("unquoted-assignment", &["token=", "notreal123=="]);
+}
+
+#[test]
+fn file_paths_with_placeholders_are_not_values() {
+    for path in ["{files}/pebble-key.pem", "/etc/{host}/key-{id}.pem", "{}/key1.pem"] {
+        assert_clean(&format!("\"private_key\": \"{path}\""));
+    }
+    for value in ["{files}pebble1", "a{b/c1d2e3", "{a}/b$c1d2!", "/etc/x1/y2=z"] {
+        assert_rule("quoted-assignment", &["password = \"", value, "\""]);
+    }
+}

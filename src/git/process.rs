@@ -1,4 +1,4 @@
-use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,14 +13,15 @@ pub struct GitProcess {
 }
 
 impl GitProcess {
-    /// Error messages from git go straight to our own stderr.
-    pub fn spawn(args: &[&str]) -> Result<Self, ScanError> {
+    /// `errors` decides where the messages git prints to its stderr go.
+    pub fn spawn(args: &[&str], errors: Stdio) -> Result<Self, ScanError> {
         let child = Command::new("git")
             .args(args)
             // A partial clone must not start a download, or a password prompt, from a hook.
             .env("GIT_NO_LAZY_FETCH", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
+            .stderr(errors)
             .spawn()
             .map_err(|error| ScanError::io("run git", error))?;
         Ok(Self { child })
@@ -32,6 +33,10 @@ impl GitProcess {
             .take()
             .zip(self.child.stdout.take())
             .ok_or_else(|| ScanError::Git("its input and output are not available".to_owned()))
+    }
+
+    pub fn take_errors(&mut self) -> Result<ChildStderr, ScanError> {
+        self.child.stderr.take().ok_or_else(|| ScanError::Git("its error output is not available".to_owned()))
     }
 
     pub fn finish(mut self, timeout: Duration) -> Result<(), ScanError> {

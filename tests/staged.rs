@@ -82,7 +82,13 @@ fn continues_after_binary_and_oversized_files() {
 #[test]
 fn outside_a_repository_it_fails() {
     let workspace = Workspace::new();
-    workspace.scan(&["--staged"]).assert(FAILED, "");
+    // Repeated, because the message used to depend on which process was faster.
+    for _ in 0..20 {
+        let scan = workspace.scan(&["--staged"]);
+        scan.assert(FAILED, "");
+        assert_eq!(scan.stderr.lines().count(), 1, "{scan:?}");
+        assert!(scan.stderr.starts_with("error: git: not a git repository"), "{scan:?}");
+    }
 }
 
 #[test]
@@ -105,6 +111,10 @@ fn the_documented_hook_blocks_a_commit_until_it_is_clean() {
     workspace.git(&["add", "a.txt"]);
     let blocked = workspace.try_git(&["commit", "-m", "blocked"]);
     assert_eq!(blocked.status.code(), Some(1), "{blocked:?}");
+    let message = String::from_utf8(blocked.stderr).unwrap();
+    let hints = message.lines().filter(|line| line.starts_with("hint: "));
+    assert_eq!(hints.count(), 1, "{message}");
+    assert!(message.contains("sieve-scan:allow") && message.contains(".sieve-scan-allow"));
     workspace.write("a.txt", "clean");
     // `commit -a` stages into a temporary index, which the hook must also see.
     workspace.git(&["commit", "--quiet", "-a", "-m", "clean"]);

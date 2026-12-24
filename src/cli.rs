@@ -10,6 +10,8 @@ mod tests;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_TIMEOUT_SECONDS: u64 = 3600;
 
+pub const VERSION: &str = concat!("sieve-scan ", env!("CARGO_PKG_VERSION"), "\n");
+
 pub const HELP: &str = "\
 Finds keys and passwords in files and prints them masked.
 
@@ -20,7 +22,12 @@ Usage:
 Options:
   --staged           read staged content from the git index, not the working tree
   --timeout SECONDS  stop if git does not answer in time (default: 30, max: 3600)
+  -V, --version      show the version
   -h, --help         show this help
+
+False alarms:
+  Add a `sieve-scan:allow` comment to the line, or list a path or rule in
+  .sieve-scan-allow. With --staged, run `git add` after either change.
 
 Exit codes:
   0  nothing found
@@ -31,6 +38,7 @@ Exit codes:
 #[derive(Debug, PartialEq)]
 pub enum Command {
     Help,
+    Version,
     Directory { root: PathBuf },
     Staged { timeout: Duration },
 }
@@ -48,6 +56,7 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, ScanError>
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("-h" | "--help") => return Ok(Command::Help),
+            Some("-V" | "--version") => return Ok(Command::Version),
             Some("--staged") => parsed.staged = true,
             Some("--timeout") => parsed.timeout = Some(parse_timeout(args.next())?),
             Some(option) if option.starts_with('-') => {

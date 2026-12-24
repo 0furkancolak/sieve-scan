@@ -13,6 +13,7 @@ $ sieve-scan proje
 .env:1: unquoted-assignment ****
 src/config.rs:2: github-token ghp_****
 findings: 2, files scanned: 3, skipped: 1 binary, 0 too large, 0 unreadable
+hint: for a false alarm, add a `sieve-scan:allow` comment to the line or a path to .sieve-scan-allow, see --help
 ```
 
 | Komut | Ne yapar |
@@ -20,6 +21,7 @@ findings: 2, files scanned: 3, skipped: 1 binary, 0 too large, 0 unreadable
 | `sieve-scan [DİZİN]` | Dizini tarar. Dizin verilmezse bulunulan dizini kullanır. |
 | `sieve-scan --staged` | Commit'e girecek dosyaları git index'inden okuyup tarar. |
 | `sieve-scan --staged --timeout 10` | git 10 saniye yanıt vermezse durur (varsayılan 30, en çok 3600). |
+| `sieve-scan --version` | Sürümü yazar. `--help` bütün seçenekleri gösterir. |
 
 Bulgular standart çıktıya, özet ve uyarılar standart hataya yazılır.
 
@@ -105,8 +107,16 @@ biter.
 - Dizin modu `.gitignore` dosyasına bakmaz, çünkü `.env` gibi dosyalar genellikle oradadır. `target/` veya
   `node_modules/` gibi dizinler izin listesine eklenebilir.
 - `.sieve-scan-allow` yalnızca taranan dizinin kökünden okunur, üst dizinlerde aranmaz.
-- Atama kuralları 8 karakterden kısa, boşluk içeren ya da yalnızca harften oluşan değerleri bildirmez. Tırnaksız
-  değerlerde nokta, virgül, parantez gibi işaretler de kod sayılır ve bildirilmez.
+- Atama kuralları 8 karakterden kısa, boşluk içeren ya da yalnızca harften oluşan değerleri bildirmez. Uzunluk
+  karakterle ölçülür ve bütün alfabeler harf sayılır; ASCII dışındaki noktalama ve emoji de buna dahildir. `_`, `-`,
+  `.`, `/` ve `:` tek başına değeri şifre saydırmaz.
+- Tırnaksız değerlerde nokta, virgül, parantez gibi işaretler kod sayılır ve bildirilmez.
+- Boşluk kullanmayan dillerde rakam içeren düz metin (`"密码至少8个字符"` gibi) yanlış alarm verebilir, çünkü
+  harf ve rakamdan oluşan bir şifreden ayırt edilemez.
+- `ad: Tür = değer` ve `modül::Tür` biçimindeki türler bildirilmez. Adında rakam olan bir tür satırın sonunda tek
+  başına kalırsa (`token: Pkcs8V1Der`) bildirilir, çünkü YAML'daki bir şifreyle aynı görünür.
+- `{dizin}/anahtar-1.pem` gibi yer tutuculu dosya yolları bildirilmez. Yer tutucusuz ve rakam içeren yollar
+  bildirilebilir.
 - Sembolik bağlar ve alt modüller iki modda da taranmaz.
 - Atama kuralları adında `password`, `passwd`, `pwd`, `passphrase`, `secret`, `token`, `credential`, `api_key`,
   `access_key`, `private_key`, `auth_key`, `encryption_key`, `signing_key` veya `master_key` geçen değerlere

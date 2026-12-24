@@ -18,6 +18,7 @@ fn clean_directory_exits_with_zero() {
     let scan = workspace.scan(&[]);
     scan.assert(CLEAN, "");
     assert!(scan.stderr.contains("files scanned: 1"));
+    assert!(!scan.stderr.contains("hint: "));
 }
 
 #[test]
@@ -131,6 +132,14 @@ fn a_file_that_cannot_be_read_is_not_reported_as_clean() {
 fn set_mode(path: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[test]
+fn prints_its_version() {
+    let expected = concat!("sieve-scan ", env!("CARGO_PKG_VERSION"), "\n");
+    for option in ["--version", "-V"] {
+        Workspace::new().scan(&[option]).assert(CLEAN, expected);
+    }
 }
 
 #[test]

@@ -7,8 +7,8 @@ use crate::git::{self, BlobReader};
 use crate::report::Report;
 
 pub fn scan(timeout: Duration) -> Result<Report, ScanError> {
-    // First, because outside a repository `git diff` prints a page of usage text
-    // while this command says what is wrong.
+    // Otherwise each later command would fail in its own way outside a repository.
+    git::check_repository(timeout)?;
     let mut blobs = BlobReader::start(timeout)?;
     let allowlist = load_allowlist(&mut blobs)?;
     let files = git::staged_files(timeout)?;

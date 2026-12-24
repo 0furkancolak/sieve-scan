@@ -1,4 +1,5 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::process::Stdio;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
@@ -28,7 +29,7 @@ pub struct BlobReader {
 
 impl BlobReader {
     pub fn start(timeout: Duration) -> Result<Self, ScanError> {
-        let mut process = GitProcess::spawn(&["cat-file", "--batch"])?;
+        let mut process = GitProcess::spawn(&["cat-file", "--batch"], Stdio::inherit())?;
         let (stdin, stdout) = process.take_pipes()?;
         let (requests, incoming) = mpsc::channel();
         let (outgoing, answers) = mpsc::channel();
@@ -40,13 +41,23 @@ impl BlobReader {
     pub fn read(&mut self, object: &str) -> Result<Option<Content>, ScanError> {
         // If the thread is gone, `receive` reports it.
         let _ = self.requests.send(object.to_owned());
-        receive(&self.answers, self.timeout)?.map_err(|error| ScanError::io("read staged content", error))
+        receive(&self.answers, self.timeout)?.map_err(describe_failure)
     }
 
     pub fn finish(self) -> Result<(), ScanError> {
         // Ends the thread, which closes git's input and lets it exit.
         drop(self.requests);
         self.process.finish(self.timeout)
+    }
+}
+
+/// If git ends early, chance decides whether writing or reading fails first.
+fn describe_failure(error: io::Error) -> ScanError {
+    match error.kind() {
+        io::ErrorKind::BrokenPipe | io::ErrorKind::UnexpectedEof => {
+            ScanError::Git("stopped unexpectedly".to_owned())
+        }
+        _ => ScanError::io("read staged content", error),
     }
 }
 
@@ -70,6 +81,9 @@ fn serve(
 fn read_answer(stdout: &mut impl BufRead) -> Answer {
     let mut header = String::new();
     stdout.by_ref().take(MAX_HEADER_BYTES).read_line(&mut header)?;
+    if header.is_empty() {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
     let header = header.strip_suffix('\n').ok_or_else(unexpected_answer)?;
     if header.ends_with(" missing") {
         return Ok(None);

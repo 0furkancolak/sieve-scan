@@ -21,9 +21,14 @@ struct FakeGit {
 impl FakeGit {
     /// The bodies run for `git diff` and `git cat-file`.
     fn new(diff: &str, cat_file: &str) -> Self {
+        Self::with_check("exit 0", diff, cat_file)
+    }
+
+    /// `check` runs for `git rev-parse`.
+    fn with_check(check: &str, diff: &str, cat_file: &str) -> Self {
         let workspace = Workspace::new();
         let script = format!(
-            "#!/bin/sh\necho $$ > \"{}/pid\"\nif [ \"$1\" = diff ]; then\n{diff}\nelse\n{cat_file}\nfi\n",
+            "#!/bin/sh\necho $$ > \"{}/pid\"\nif [ \"$1\" = rev-parse ]; then\n{check}\nelif [ \"$1\" = diff ]; then\n{diff}\nelse\n{cat_file}\nfi\n",
             workspace.root.display()
         );
         let git = workspace.write("bin/git", script);
@@ -64,6 +69,20 @@ fn assert_times_out(git: &FakeGit) {
     assert!(scan.stderr.contains("did not answer within 1 seconds"), "{scan:?}");
     assert!(started.elapsed() < PATIENCE);
     assert!(!git.is_running());
+}
+
+#[test]
+fn a_hanging_repository_check_is_stopped() {
+    assert_times_out(&FakeGit::with_check("exec sleep 60", "exit 0", "exit 0"));
+    assert_times_out(&FakeGit::with_check("exec sleep 60 2>&-", "exit 0", "exit 0"));
+}
+
+#[test]
+fn git_that_ends_early_always_gives_the_same_message() {
+    let git = FakeGit::new(LIST_ONE_FILE, "exit 0");
+    for _ in 0..20 {
+        assert_eq!(git.scan().stderr, "error: git: stopped unexpectedly\n");
+    }
 }
 
 #[test]

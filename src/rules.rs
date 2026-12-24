@@ -7,6 +7,8 @@ use crate::entropy;
 #[cfg(test)]
 mod tests;
 
+/// In characters. The patterns count bytes, which is never less.
+const MIN_LITERAL_LENGTH: usize = 8;
 const MIN_LITERAL_ENTROPY: f64 = 2.0;
 /// Hexadecimal text cannot exceed 4.0 bits, so hashes stay below this.
 const MIN_RANDOM_ENTROPY: f64 = 4.5;
@@ -23,6 +25,8 @@ enum Evidence {
     NotReference,
     /// Also not a plain word such as `access_token`.
     Literal,
+    /// Also not a type or a path in source code, such as `base64::Encoded`.
+    BareLiteral,
     /// Looks randomly generated.
     Random,
 }
@@ -170,7 +174,7 @@ const DEFINITIONS: &[Definition] = &[
     },
     Definition {
         id: "unquoted-assignment",
-        evidence: Evidence::Literal,
+        evidence: Evidence::BareLiteral,
         pattern: concat!(
             r"(?i)(?:",
             keyword!(),
@@ -202,6 +206,11 @@ impl Rule {
             Evidence::Format => true,
             Evidence::NotReference => !is_reference(value, quoting),
             Evidence::Literal => !is_reference(value, quoting) && is_literal_secret(value),
+            Evidence::BareLiteral => {
+                !is_reference(value, quoting)
+                    && !is_type_name(value, &line[range.end..])
+                    && is_literal_secret(value)
+            }
             Evidence::Random => is_random(value),
         }
     }
@@ -239,6 +248,7 @@ fn is_reference(value: &[u8], quoting: Quoting) -> bool {
         || is_wrapped(value, b"%", b"%")
         || is_wrapped(value, b"$(", b")")
         || is_variable(value, quoting)
+        || is_path_template(value)
         || contains(value, b"${")
         || contains(value, b"{{")
 }
@@ -253,7 +263,7 @@ fn is_variable(value: &[u8], quoting: Quoting) -> bool {
     let Some(name) = value.strip_prefix(b"$") else {
         return false;
     };
-    let is_name = name.iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_');
+    let is_name = name.iter().copied().all(is_name_byte);
     let has_lowercase = name.iter().any(u8::is_ascii_lowercase);
     is_name && !(quoting == Quoting::Single && has_lowercase)
 }
@@ -262,9 +272,68 @@ fn contains(value: &[u8], part: &[u8]) -> bool {
     value.windows(part.len()).any(|window| window == part)
 }
 
+/// A path such as `{directory}/key-1.pem`, which only names where a key is stored.
+fn is_path_template(value: &[u8]) -> bool {
+    let mut has_placeholder = false;
+    let mut rest = value;
+    while let Some((&first, tail)) = rest.split_first() {
+        rest = if first == b'{' {
+            has_placeholder = true;
+            match skip_placeholder(tail) {
+                Some(after) => after,
+                None => return false,
+            }
+        } else if is_name_byte(first) || b"./-".contains(&first) {
+            tail
+        } else {
+            return false;
+        };
+    }
+    has_placeholder && value.contains(&b'/')
+}
+
+/// Takes the text after `{` and returns the text after `}`.
+fn skip_placeholder(text: &[u8]) -> Option<&[u8]> {
+    let end = text.iter().position(|&byte| !is_name_byte(byte))?;
+    text[end..].strip_prefix(b"}")
+}
+
+fn is_name_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+/// `rest` is the line after the value: `name: Type = value` declares a type.
+fn is_type_name(value: &[u8], rest: &[u8]) -> bool {
+    rest.trim_ascii_start().starts_with(b"=") || is_qualified_name(value)
+}
+
+/// Names joined by `::`, such as `module::Type`.
+fn is_qualified_name(value: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(value);
+    text.contains("::") && text.split("::").all(is_identifier)
+}
+
+fn is_identifier(name: &str) -> bool {
+    !name.starts_with(|first: char| first.is_ascii_digit())
+        && !name.is_empty()
+        && name.bytes().all(is_name_byte)
+}
+
 fn is_literal_secret(value: &[u8]) -> bool {
-    let only_words = value.iter().all(|byte| byte.is_ascii_alphabetic() || b"_-./:".contains(byte));
-    !only_words && entropy::bits_per_byte(value) >= MIN_LITERAL_ENTROPY
+    let text = String::from_utf8_lossy(value);
+    text.chars().count() >= MIN_LITERAL_LENGTH
+        && !text.chars().all(is_word_character)
+        && entropy::bits_per_byte(value) >= MIN_LITERAL_ENTROPY
+}
+
+/// Any other alphabet counts as letters, including combining marks and bytes that
+/// are not UTF-8. Digits of every alphabet do not.
+fn is_word_character(character: char) -> bool {
+    if character.is_ascii() {
+        character.is_ascii_alphabetic() || "_-./:".contains(character)
+    } else {
+        !character.is_numeric()
+    }
 }
 
 fn is_random(value: &[u8]) -> bool {

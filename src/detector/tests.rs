@@ -50,3 +50,12 @@ fn finds_secrets_next_to_invalid_utf8() {
     let content = [b"\xff\xfe ".as_slice(), github_token().as_bytes(), b" \xff"].concat();
     assert_eq!(scan(&content, "").len(), 1);
 }
+
+#[test]
+fn values_that_are_not_utf8_are_judged_without_failing() {
+    // Turkish text in Latin-5: every byte over 0x7f is a letter.
+    let word = [b"password = \"".as_slice(), b"\xdeifreniz\xe7\xf6z", b"\""].concat();
+    assert_eq!(scan(&word, ""), []);
+    let mixed = [b"password = \"".as_slice(), b"\xdeifre", b"9876!\""].concat();
+    assert_eq!(scan(&mixed, "").len(), 1);
+}
