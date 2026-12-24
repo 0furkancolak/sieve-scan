@@ -1,4 +1,4 @@
-# secret-scan
+# sieve-scan
 
 Kodda şifre ve anahtar arar (küçük gitleaks).
 
