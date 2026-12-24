@@ -146,6 +146,7 @@ fn a_dollar_sign_in_single_quotes_can_start_a_password() {
     assert_rule("quoted-assignment", &["password='$", "ecretNotReal123'"]);
     assert_clean("password='$DB_PASSWORD_1'");
     assert_clean("password=\"$dbPassword1\"");
+    assert_clean(r#"{\"password\": \"$dbPassword1\"}"#);
 }
 
 #[test]

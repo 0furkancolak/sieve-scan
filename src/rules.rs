@@ -165,7 +165,7 @@ const DEFINITIONS: &[Definition] = &[
             r"|\bpass\b)",
             // Closing quote of the name, then an optional type annotation.
             r#"\\?["']?\s*(?::\s*&?(?:'static\s+)?\w+\s*=|=>|:=|[!=]?={1,2}|:)"#,
-            r#"\s*\\?["'`]([^\s"'`]{8,})["'`]"#,
+            r#"\s*\\?["'`]([^\s"'`]{7,}[^\s"'`\\])\\?["'`]"#,
         ),
     },
     Definition {
