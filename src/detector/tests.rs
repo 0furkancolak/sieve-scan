@@ -40,7 +40,7 @@ fn an_allowed_rule_does_not_fall_through_to_a_general_one() {
 #[test]
 fn inline_marker_covers_only_its_own_line() {
     let token = github_token();
-    let content = format!("{token} # secret-scan:allow\n{token}\n");
+    let content = format!("{token} # sieve-scan:allow\n{token}\n");
     let lines: Vec<_> = scan(content.as_bytes(), "").iter().map(|f| f.line).collect();
     assert_eq!(lines, [2]);
 }

@@ -8,8 +8,8 @@ use std::path::Path;
 #[cfg(test)]
 mod tests;
 
-pub const FILE_NAME: &str = ".secret-scan-allow";
-const INLINE_MARKER: &[u8] = b"secret-scan:allow";
+pub const FILE_NAME: &str = ".sieve-scan-allow";
+const INLINE_MARKER: &[u8] = b"sieve-scan:allow";
 
 #[derive(Default)]
 pub struct Allowlist {

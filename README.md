@@ -1,4 +1,4 @@
-# secret-scan
+# sieve-scan
 
 Kodda unutulmuş şifre ve anahtarları arayan küçük bir komut satırı aracı (küçük bir gitleaks). Bir dizini
 ya da yalnızca git'e eklenmiş (staged) dosyaları tarar. Bulduğu değeri hiçbir zaman tam yazmaz. Bir şey
@@ -9,7 +9,7 @@ bulduğunda sıfırdan farklı kodla çıktığı için pre-commit kancası olar
 Rust ve `git` gerekir. Kurmak için `cargo install --locked --path .` komutunu kullanabilirsiniz.
 
 ```console
-$ secret-scan proje
+$ sieve-scan proje
 .env:1: unquoted-assignment ****
 src/config.rs:2: github-token ghp_****
 findings: 2, files scanned: 3, skipped: 1 binary, 0 too large, 0 unreadable
@@ -17,9 +17,9 @@ findings: 2, files scanned: 3, skipped: 1 binary, 0 too large, 0 unreadable
 
 | Komut | Ne yapar |
 | --- | --- |
-| `secret-scan [DİZİN]` | Dizini tarar. Dizin verilmezse bulunulan dizini kullanır. |
-| `secret-scan --staged` | Commit'e girecek dosyaları git index'inden okuyup tarar. |
-| `secret-scan --staged --timeout 10` | git 10 saniye yanıt vermezse durur (varsayılan 30, en çok 3600). |
+| `sieve-scan [DİZİN]` | Dizini tarar. Dizin verilmezse bulunulan dizini kullanır. |
+| `sieve-scan --staged` | Commit'e girecek dosyaları git index'inden okuyup tarar. |
+| `sieve-scan --staged --timeout 10` | git 10 saniye yanıt vermezse durur (varsayılan 30, en çok 3600). |
 
 Bulgular standart çıktıya, özet ve uyarılar standart hataya yazılır.
 
@@ -35,7 +35,7 @@ Araç kancayı kendisi kurmaz. Projenizde `.git/hooks/pre-commit` dosyasını ş
 
 ```sh
 #!/bin/sh
-exec secret-scan --staged
+exec sieve-scan --staged
 ```
 
 Dosyanın çalıştırılabilir olması gerekir: `chmod +x .git/hooks/pre-commit`. Bundan sonra bulgu varken
@@ -45,8 +45,8 @@ Dosyanın çalıştırılabilir olması gerekir: `chmod +x .git/hooks/pre-commit
 
 Yanlış alarmlar üç yolla susturulabilir:
 
-- **Satır:** Satırın herhangi bir yerine `secret-scan:allow` yorumu eklenir. Yalnızca o satırı etkiler.
-- **Yol ve kural:** Taranan dizinin kökündeki `.secret-scan-allow` dosyasına yazılır.
+- **Satır:** Satırın herhangi bir yerine `sieve-scan:allow` yorumu eklenir. Yalnızca o satırı etkiler.
+- **Yol ve kural:** Taranan dizinin kökündeki `.sieve-scan-allow` dosyasına yazılır.
 
 ```text
 # Bir dizinin tamamı
@@ -60,7 +60,7 @@ rule high-entropy
 Yollar tarama köküne göredir. `*` ve `?` tek bir dizin adının içinde kalır, `**` dizinleri de aşar. Hatalı satır
 veya bilinmeyen kural adı taramayı durdurur; böylece yazım hatası sessizce geçmez.
 
-`--staged` modunda izin listesi de index'ten okunur. Dosyayı değiştirdikten sonra `git add .secret-scan-allow`
+`--staged` modunda izin listesi de index'ten okunur. Dosyayı değiştirdikten sonra `git add .sieve-scan-allow`
 çalıştırmadıkça değişiklik etkili olmaz.
 
 ## Nasıl çalışır
@@ -101,7 +101,7 @@ biter.
 - `--staged`, değişen satırları değil, eklenmiş dosyanın tamamını tarar. Dosyadaki eski bir değer de bildirilir.
 - Dizin modu `.gitignore` dosyasına bakmaz, çünkü `.env` gibi dosyalar genellikle oradadır. `target/` veya
   `node_modules/` gibi dizinler izin listesine eklenebilir.
-- `.secret-scan-allow` yalnızca taranan dizinin kökünden okunur, üst dizinlerde aranmaz.
+- `.sieve-scan-allow` yalnızca taranan dizinin kökünden okunur, üst dizinlerde aranmaz.
 - Atama kuralları 8 karakterden kısa, boşluk içeren ya da yalnızca harften oluşan değerleri bildirmez. Tırnaksız
   değerlerde nokta, virgül, parantez gibi işaretler de kod sayılır ve bildirilmez.
 - Sembolik bağlar ve alt modüller iki modda da taranmaz.

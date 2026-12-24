@@ -61,9 +61,9 @@ fn allowlist_counts_only_when_it_is_staged() {
     let workspace = Workspace::repository();
     workspace.write("a.txt", fake_token());
     workspace.git(&["add", "a.txt"]);
-    workspace.write(".secret-scan-allow", "path a.txt\n");
+    workspace.write(".sieve-scan-allow", "path a.txt\n");
     workspace.scan(&["--staged"]).assert(FOUND, FINDING);
-    workspace.git(&["add", ".secret-scan-allow"]);
+    workspace.git(&["add", ".sieve-scan-allow"]);
     workspace.scan(&["--staged"]).assert(CLEAN, "");
 }
 
@@ -115,7 +115,7 @@ fn the_documented_hook_blocks_a_commit_until_it_is_clean() {
 
 fn install_hook(workspace: &Workspace) {
     use std::os::unix::fs::PermissionsExt;
-    let program = env!("CARGO_BIN_EXE_secret-scan");
+    let program = env!("CARGO_BIN_EXE_sieve-scan");
     let script = format!("#!/bin/sh\nexec '{program}' --staged\n");
     let hook = workspace.write(".git/hooks/pre-commit", script);
     fs::set_permissions(hook, fs::Permissions::from_mode(0o755)).unwrap();

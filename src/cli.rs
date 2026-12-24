@@ -14,8 +14,8 @@ pub const HELP: &str = "\
 Finds keys and passwords in files and prints them masked.
 
 Usage:
-  secret-scan [DIR]                         scan a directory (default: .)
-  secret-scan --staged [--timeout SECONDS]  scan the content staged in git
+  sieve-scan [DIR]                         scan a directory (default: .)
+  sieve-scan --staged [--timeout SECONDS]  scan the content staged in git
 
 Options:
   --staged           read staged content from the git index, not the working tree

@@ -33,10 +33,10 @@ fn allowlist_works_by_path_rule_and_inline_comment() {
     let workspace = Workspace::new();
     let token = fake_token();
     workspace.write("fixtures/a/b.txt", &token);
-    workspace.write("inline.txt", format!("{token} // secret-scan:allow"));
+    workspace.write("inline.txt", format!("{token} // sieve-scan:allow"));
     workspace.write("rule.txt", format!("password = '{}'", "notreal123"));
     workspace.write("real.txt", &token);
-    workspace.write(".secret-scan-allow", "path fixtures/\nrule quoted-assignment\n");
+    workspace.write(".sieve-scan-allow", "path fixtures/\nrule quoted-assignment\n");
     workspace.scan(&[]).assert(FOUND, "real.txt:1: github-token ghp_****\n");
 }
 
@@ -44,10 +44,10 @@ fn allowlist_works_by_path_rule_and_inline_comment() {
 fn broken_allowlist_stops_the_scan() {
     let workspace = Workspace::new();
     workspace.write("real.txt", fake_token());
-    workspace.write(".secret-scan-allow", "rule no-such-rule\n");
+    workspace.write(".sieve-scan-allow", "rule no-such-rule\n");
     let scan = workspace.scan(&[]);
     scan.assert(FAILED, "");
-    assert!(scan.stderr.contains(".secret-scan-allow:1: unknown rule"));
+    assert!(scan.stderr.contains(".sieve-scan-allow:1: unknown rule"));
 }
 
 #[test]

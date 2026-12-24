@@ -38,6 +38,6 @@ fn rejects_invalid_utf8() {
 
 #[test]
 fn finds_the_inline_marker() {
-    assert!(has_inline_marker(b"x = 1 # secret-scan:allow"));
-    assert!(!has_inline_marker(b"x = 1 # secret-scan"));
+    assert!(has_inline_marker(b"x = 1 # sieve-scan:allow"));
+    assert!(!has_inline_marker(b"x = 1 # sieve-scan"));
 }

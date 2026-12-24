@@ -24,7 +24,7 @@ pub struct Workspace {
 impl Workspace {
     pub fn new() -> Self {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        let name = format!("secret-scan-test-{}-{id}", std::process::id());
+        let name = format!("sieve-scan-test-{}-{id}", std::process::id());
         let root = std::env::temp_dir().join(name);
         fs::create_dir_all(&root).unwrap();
         Self { root }
@@ -55,7 +55,7 @@ impl Workspace {
     }
 
     pub fn scanner(&self) -> Command {
-        isolated(Command::new(env!("CARGO_BIN_EXE_secret-scan")), &self.root)
+        isolated(Command::new(env!("CARGO_BIN_EXE_sieve-scan")), &self.root)
     }
 
     pub fn scan(&self, args: &[&str]) -> Scan {
