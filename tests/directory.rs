@@ -2,9 +2,12 @@ mod support;
 
 use std::fs;
 use std::os::unix::fs::symlink;
+use std::path::Path;
 use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
-use support::{CLEAN, FAILED, FOUND, Scan, Workspace, fake_token};
+use support::{CLEAN, FAILED, FOUND, PATIENCE, Scan, Workspace, fake_token};
 
 const LIMIT: usize = 5 * 1024 * 1024;
 
@@ -70,8 +73,43 @@ fn ignores_git_data_symlinks_and_pipes() {
     symlink(target, workspace.root.join("link.txt")).unwrap();
     symlink(&workspace.root, workspace.root.join("loop")).unwrap();
     let pipe = workspace.root.join("pipe");
-    assert!(Command::new("mkfifo").arg(pipe).status().unwrap().success());
+    make_pipe(&pipe);
     workspace.scan(&[]).assert(CLEAN, "");
+}
+
+#[test]
+fn an_allowlist_that_is_a_pipe_fails_instead_of_blocking() {
+    let workspace = Workspace::new();
+    make_pipe(&workspace.root.join(".sieve-scan-allow"));
+    let mut scanner = workspace.scanner().stderr(Stdio::piped()).spawn().unwrap();
+    let mut ended = false;
+    let started = Instant::now();
+    while !ended && started.elapsed() < PATIENCE {
+        ended = scanner.try_wait().unwrap().is_some();
+        thread::sleep(Duration::from_millis(10));
+    }
+    scanner.kill().unwrap();
+    let scan = Scan::from(scanner.wait_with_output().unwrap());
+    scan.assert(FAILED, "");
+    assert!(scan.stderr.contains("not a regular file"), "{scan:?}");
+}
+
+/// Comparing every value with every other one would take minutes here.
+#[test]
+fn a_huge_line_full_of_values_is_scanned_quickly() {
+    let workspace = Workspace::new();
+    let assignment = ["password=\"", "a1b2c3d4", "\" "].concat();
+    let count = LIMIT / 2 / assignment.len();
+    workspace.write("line.txt", assignment.repeat(count));
+    let started = Instant::now();
+    let scan = workspace.scan(&[]);
+    assert_eq!(scan.code, Some(FOUND));
+    assert_eq!(scan.stdout.lines().count(), count);
+    assert!(started.elapsed() < PATIENCE, "took {:?}", started.elapsed());
+}
+
+fn make_pipe(path: &Path) {
+    assert!(Command::new("mkfifo").arg(path).status().unwrap().success());
 }
 
 #[test]
@@ -90,7 +128,7 @@ fn a_file_that_cannot_be_read_is_not_reported_as_clean() {
     }
 }
 
-fn set_mode(path: &std::path::Path, mode: u32) {
+fn set_mode(path: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
 }

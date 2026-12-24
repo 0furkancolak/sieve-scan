@@ -4,7 +4,7 @@ use super::*;
 fn first_match(text: &str) -> Option<&'static str> {
     compile().unwrap().into_iter().find_map(|rule| {
         let captures = rule.regex.captures(text.as_bytes())?;
-        let accepted = rule.accepts(captures.get(1)?.as_bytes());
+        let accepted = rule.accepts(text.as_bytes(), &captures.get(1)?.range());
         accepted.then_some(rule.id)
     })
 }
@@ -77,6 +77,11 @@ fn recognizes_quoted_assignments() {
         "{\\\"token\\\": \\\"",
         "secret := \"",
         "'client_secret' => \"",
+        "if password == \"",
+        "if password !== \"",
+        "SMTP_PASS=\"",
+        "dbPass = \"",
+        "pass: \"",
     ] {
         assert_rule("quoted-assignment", &[start, fake, "\""]);
     }
@@ -85,6 +90,8 @@ fn recognizes_quoted_assignments() {
 #[test]
 fn recognizes_unquoted_assignments() {
     assert_rule("unquoted-assignment", &["DB_PASSWORD=", "notreal123"]);
+    assert_rule("unquoted-assignment", &["DB_PASS=", "notreal123X"]);
+    assert_rule("unquoted-assignment", &["ENCRYPTION_KEY=", &"0123456789abcdef".repeat(4)]);
     assert_rule("unquoted-assignment", &["  api_key: ", "notreal123", "  # note"]);
 }
 
@@ -124,4 +131,71 @@ fn ignores_hashes_identifiers_and_long_blobs() {
     let random = ["q7Zp2LxV9mKc", "4RtB8wNd1YhS", "6gJf3XaE5uQo"].concat();
     assert_clean(&format!("integrity: sha512-{random}=="));
     assert_clean(&random.repeat(6));
+}
+
+#[test]
+fn recognizes_tokens_after_an_underscore() {
+    let fake40 = "FAKE0".repeat(8);
+    assert_rule("github-token", &["MY_gh", "p_", &fake40]);
+    assert_rule("aws-access-key-id", &["KEY_AK", "IA", "FAKEFAKEFAKEFAKE", "_OLD"]);
+    assert_clean(&["high", "p_", &fake40].concat());
+}
+
+#[test]
+fn a_dollar_sign_in_single_quotes_can_start_a_password() {
+    assert_rule("quoted-assignment", &["password='$", "ecretNotReal123'"]);
+    assert_clean("password='$DB_PASSWORD_1'");
+    assert_clean("password=\"$dbPassword1\"");
+}
+
+#[test]
+fn recognizes_command_arguments() {
+    for start in ["--password ", "--db-password '", "--api-key  ", "--pass "] {
+        assert_rule("command-argument", &["tool ", start, "notreal123X"]);
+    }
+    for text in [
+        "tool --password $DB_PASSWORD_1",
+        "tool --password <password-1>",
+        "tool --password --port=54321",
+        "tool --password-file secrets-1234",
+        "tool --token /run/secrets/token1",
+        "tool --bypass section-1234",
+        "use --password to authenticate",
+    ] {
+        assert_clean(text);
+    }
+}
+
+#[test]
+fn recognizes_xml_elements() {
+    for (open, close) in [("<password>", "</password>"), ("<db.pass id=\"1\">", "</db.pass>")] {
+        assert_rule("xml-element", &[open, "notreal123X", close]);
+    }
+    assert_clean("<password>${db.password1}</password>");
+    assert_clean("<password>required</password>");
+    assert_clean("<passenger>number-1234</passenger>");
+}
+
+#[test]
+fn recognizes_authorization_headers() {
+    for start in ["Authorization: Bearer ", "\"Authorization\", \"Bearer ", "authorization: 'Basic "] {
+        assert_rule("authorization-header", &[start, "notreal123X"]);
+    }
+    assert_clean("Authorization: Bearer <token-1234>");
+    assert_clean("Authorization: Bearer $API_TOKEN_1");
+    assert_clean("Authorization: Bearer your-token-here");
+}
+
+#[test]
+fn names_that_only_contain_pass_are_not_secret() {
+    for text in [
+        "bypass = \"section-1234\"",
+        "passenger = \"number-1234\"",
+        "compass: \"heading-1234\"",
+        "PASS: login_test_1234",
+        "if token == expected_value1 {",
+        "foreign_key = \"user_id_1234\"",
+    ] {
+        assert_clean(text);
+    }
 }

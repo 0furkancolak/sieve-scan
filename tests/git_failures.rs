@@ -5,12 +5,10 @@ mod support;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Stdio};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use support::{FAILED, Scan, Workspace};
+use support::{FAILED, PATIENCE, Scan, Workspace, wait_until};
 
-const PATIENCE: Duration = Duration::from_secs(10);
 const LIST_ONE_FILE: &str = r"printf ':000000 100644 0 aaa A\0a.txt\0'";
 
 /// Answers the request for the allowlist, then stays silent.
@@ -56,14 +54,6 @@ impl FakeGit {
         let state = String::from_utf8(output.stdout).unwrap();
         // A zombie has ended and only waits for its parent to collect it.
         !state.trim().is_empty() && !state.trim().starts_with('Z')
-    }
-}
-
-fn wait_until(what: &str, condition: impl Fn() -> bool) {
-    let started = Instant::now();
-    while !condition() {
-        assert!(started.elapsed() < PATIENCE, "timed out waiting until {what}");
-        thread::sleep(Duration::from_millis(10));
     }
 }
 

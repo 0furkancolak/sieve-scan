@@ -83,7 +83,10 @@ veya bilinmeyen kural adı taramayı durdurur; böylece yazım hatası sessizce 
 | `stripe-key`, `google-api-key`, `anthropic-api-key`, `openai-api-key` | API anahtarları |
 | `jwt` | İmzalı JSON Web Token |
 | `url-password` | `sema://kullanici:<sifre>@sunucu` biçimindeki şifreler |
-| `quoted-assignment` | `password = "..."` gibi, tırnak içinde atanan değerler |
+| `authorization-header` | `Authorization: Bearer ...` (ayrıca `Basic` ve `Token`) |
+| `xml-element` | `<password>...</password>` gibi öğeler |
+| `command-argument` | `--password ...` gibi, boşlukla verilen komut seçenekleri |
+| `quoted-assignment` | `password = "..."` gibi, tırnak içinde atanan veya karşılaştırılan değerler |
 | `unquoted-assignment` | `.env` ve YAML'daki gibi tırnaksız değerler |
 | `high-entropy` | Adı ne olursa olsun rastgele görünen 32 ile 200 karakter arası metin |
 
@@ -105,6 +108,19 @@ biter.
 - Atama kuralları 8 karakterden kısa, boşluk içeren ya da yalnızca harften oluşan değerleri bildirmez. Tırnaksız
   değerlerde nokta, virgül, parantez gibi işaretler de kod sayılır ve bildirilmez.
 - Sembolik bağlar ve alt modüller iki modda da taranmaz.
+- Atama kuralları adında `password`, `passwd`, `pwd`, `passphrase`, `secret`, `token`, `credential`, `api_key`,
+  `access_key`, `private_key`, `auth_key`, `encryption_key`, `signing_key` veya `master_key` geçen değerlere
+  bakar. `DB_PASS` ve `dbPass` biçimleri tanınır. Yalın `KEY` tanınmaz, çünkü sıradan eşlemelerde de çok geçer.
+- Tırnaksız `pass: değer` bildirilmez, çünkü test çıktılarındaki `PASS: test_adı` satırlarına benzer.
+- Tırnaksız `==` karşılaştırmaları bildirilmez, çünkü sağ taraf çoğunlukla bir değişkendir.
+- `$` ile başlayıp yalnızca harf, rakam ve alt çizgiden oluşan değerler değişken sayılır. Tek tırnak içinde bu
+  yalnızca büyük harfli adlar için geçerlidir; `'$ecret...'` bildirilir, çift tırnaklı veya tırnaksız hali
+  bildirilmez.
+- `-p` gibi kısa seçenekler bildirilmez, çünkü port ve yol gibi anlamları da vardır. `--password` ardından gelen ve
+  `/` içeren değer dosya yolu sayılır.
+- `Authorization` adı geçmeyen kısa bir `Bearer` değeri, düz metindeki kullanımlardan ayırt edilemediği için
+  bildirilmez.
+- Token önekleri bir harf veya rakama bitişikse (`xghp_...`) tanınmaz, çünkü sıradan adların içinde de geçebilir.
 - Birden çok satıra bölünmüş değerler birleştirilmez. Özel anahtarlar başlık satırından tanınır.
 - UTF-16 dosyalar sıfır baytı içerdiği için ikili sayılır. Arşivlerin içi açılmaz.
 - 5 MiB sınırı ayarlanamaz. Sınırı aşan dosya uyarı olarak yazılır ama çıkış kodunu değiştirmez.

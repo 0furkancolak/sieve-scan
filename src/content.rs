@@ -1,4 +1,4 @@
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::Path;
 
@@ -16,7 +16,11 @@ pub enum Content {
     TooLarge,
 }
 
+/// Opening a pipe would block forever, so anything but a regular file is refused.
 pub fn read_file(path: &Path) -> io::Result<Content> {
+    if !fs::metadata(path)?.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
+    }
     read(&mut File::open(path)?)
 }
 

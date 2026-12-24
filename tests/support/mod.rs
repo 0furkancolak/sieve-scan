@@ -4,9 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
 
 static NEXT_ID: AtomicU32 = AtomicU32::new(0);
 
+pub const PATIENCE: Duration = Duration::from_secs(10);
 pub const CLEAN: i32 = 0;
 pub const FOUND: i32 = 1;
 pub const FAILED: i32 = 2;
@@ -60,6 +63,14 @@ impl Workspace {
 
     pub fn scan(&self, args: &[&str]) -> Scan {
         Scan::from(self.scanner().args(args).output().unwrap())
+    }
+}
+
+pub fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
+    let started = Instant::now();
+    while !condition() {
+        assert!(started.elapsed() < PATIENCE, "timed out waiting until {what}");
+        thread::sleep(Duration::from_millis(10));
     }
 }
 

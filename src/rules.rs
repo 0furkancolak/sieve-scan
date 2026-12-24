@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use regex::bytes::{Regex, RegexBuilder};
 
 use crate::entropy;
@@ -25,6 +27,23 @@ enum Evidence {
     Random,
 }
 
+/// Words that make a name secret wherever they appear in it.
+macro_rules! keyword {
+    () => {
+        concat!(
+            r"(?:passw(?:or)?d|passphrase|pwd|secret|token|credential",
+            r"|(?:api|access|private|auth|encryption|signing|master)[_-]?key)"
+        )
+    };
+}
+
+/// `DB_PASS` or `dbPass`, but not `bypass` or `passenger`.
+macro_rules! abbreviated_password {
+    () => {
+        r"(?:_pass|(?-i:[a-z0-9]Pass))\b"
+    };
+}
+
 struct Definition {
     id: &'static str,
     evidence: Evidence,
@@ -32,7 +51,8 @@ struct Definition {
 }
 
 /// Ordered from specific to general: the first rule to claim a value names it.
-/// Every pattern captures the secret itself in group 1.
+/// Every pattern captures the secret itself in group 1. Token prefixes may follow
+/// `_`, which `\b` alone does not accept as a boundary.
 const DEFINITIONS: &[Definition] = &[
     Definition {
         id: "private-key",
@@ -42,7 +62,7 @@ const DEFINITIONS: &[Definition] = &[
     Definition {
         id: "aws-access-key-id",
         evidence: Evidence::Format,
-        pattern: r"\b((?:AKIA|ASIA)[A-Z2-7]{16})\b",
+        pattern: r"(?:\b|_)((?:AKIA|ASIA)[A-Z2-7]{16})(?:\b|_)",
     },
     Definition {
         id: "aws-secret-access-key",
@@ -52,13 +72,17 @@ const DEFINITIONS: &[Definition] = &[
     Definition {
         id: "github-token",
         evidence: Evidence::Format,
-        pattern: r"\b(gh[opusr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})",
+        pattern: r"(?:\b|_)(gh[opusr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})",
     },
-    Definition { id: "gitlab-token", evidence: Evidence::Format, pattern: r"\b(glpat-[A-Za-z0-9_-]{20,})" },
+    Definition {
+        id: "gitlab-token",
+        evidence: Evidence::Format,
+        pattern: r"(?:\b|_)(glpat-[A-Za-z0-9_-]{20,})",
+    },
     Definition {
         id: "slack-token",
         evidence: Evidence::Format,
-        pattern: r"\b(xox[abeoprs]-[A-Za-z0-9-]{20,})",
+        pattern: r"(?:\b|_)(xox[abeoprs]-[A-Za-z0-9-]{20,})",
     },
     Definition {
         id: "slack-webhook",
@@ -68,29 +92,37 @@ const DEFINITIONS: &[Definition] = &[
     Definition {
         id: "stripe-key",
         evidence: Evidence::Format,
-        pattern: r"\b([sr]k_(?:live|test)_[A-Za-z0-9]{16,})",
+        pattern: r"(?:\b|_)([sr]k_(?:live|test)_[A-Za-z0-9]{16,})",
     },
-    Definition { id: "google-api-key", evidence: Evidence::Format, pattern: r"\b(AIza[A-Za-z0-9_-]{35})" },
+    Definition {
+        id: "google-api-key",
+        evidence: Evidence::Format,
+        pattern: r"(?:\b|_)(AIza[A-Za-z0-9_-]{35})",
+    },
     Definition {
         id: "anthropic-api-key",
         evidence: Evidence::Format,
-        pattern: r"\b(sk-ant-[A-Za-z0-9_-]{20,})",
+        pattern: r"(?:\b|_)(sk-ant-[A-Za-z0-9_-]{20,})",
     },
     Definition {
         id: "openai-api-key",
         evidence: Evidence::Format,
-        pattern: r"\b(sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{48})",
+        pattern: r"(?:\b|_)(sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{48})",
     },
-    Definition { id: "npm-token", evidence: Evidence::Format, pattern: r"\b(npm_[A-Za-z0-9]{36})\b" },
+    Definition {
+        id: "npm-token",
+        evidence: Evidence::Format,
+        pattern: r"(?:\b|_)(npm_[A-Za-z0-9]{36})(?:\b|_)",
+    },
     Definition {
         id: "telegram-bot-token",
         evidence: Evidence::Format,
-        pattern: r"\b([0-9]{8,10}:AA[A-Za-z0-9_-]{33})",
+        pattern: r"(?:\b|_)([0-9]{8,10}:AA[A-Za-z0-9_-]{33})",
     },
     Definition {
         id: "jwt",
         evidence: Evidence::Format,
-        pattern: r"\b(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})",
+        pattern: r"(?:\b|_)(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})",
     },
     Definition {
         id: "url-password",
@@ -98,12 +130,41 @@ const DEFINITIONS: &[Definition] = &[
         pattern: r#"[A-Za-z][A-Za-z0-9+.-]*://[^\s/:@"']*:([^\s/@"']{3,})@"#,
     },
     Definition {
+        id: "authorization-header",
+        evidence: Evidence::Literal,
+        pattern: r#"(?i)\bauthorization["']?\s*[:=,]\s*["'`]?(?:bearer|basic|token)\s+([\w.~+/=-]{8,})"#,
+    },
+    Definition {
+        id: "xml-element",
+        evidence: Evidence::Literal,
+        pattern: concat!(
+            r"(?i)<(?:[\w.:-]*",
+            keyword!(),
+            r"[\w.-]*|(?:[\w.:-]*[.:_-])?pass)(?:\s[^<>]*)?>([^\s<>]{8,})</",
+        ),
+    },
+    Definition {
+        id: "command-argument",
+        evidence: Evidence::Literal,
+        pattern: concat!(
+            r"(?i)--(?:[\w-]*",
+            keyword!(),
+            r"|(?:[\w-]*-)?pass)[ \t]+",
+            // A slash means a path, a leading dash the next option.
+            r#"["']?([^\s"'`(){}\[\]<>;,/-][^\s"'`(){}\[\]<>;,/]{7,})(?:[\s"'`;,)]|$)"#,
+        ),
+    },
+    Definition {
         id: "quoted-assignment",
         evidence: Evidence::Literal,
         pattern: concat!(
-            r"(?i)(?:passw(?:or)?d|passphrase|pwd|secret|token|credential|(?:api|access|private|auth)[_-]?key)",
-            // Rest of the name, its closing quote and an optional type annotation.
-            r#"[\w-]*\\?["']?\s*(?::\s*&?(?:'static\s+)?\w+\s*=|=>|:=|=|:)"#,
+            r"(?i)(?:",
+            keyword!(),
+            r"[\w-]*|",
+            abbreviated_password!(),
+            r"|\bpass\b)",
+            // Closing quote of the name, then an optional type annotation.
+            r#"\\?["']?\s*(?::\s*&?(?:'static\s+)?\w+\s*=|=>|:=|[!=]?={1,2}|:)"#,
             r#"\s*\\?["'`]([^\s"'`]{8,})["'`]"#,
         ),
     },
@@ -111,8 +172,11 @@ const DEFINITIONS: &[Definition] = &[
         id: "unquoted-assignment",
         evidence: Evidence::Literal,
         pattern: concat!(
-            r"(?i)(?:passw(?:or)?d|passphrase|pwd|secret|token|credential|(?:api|access|private|auth)[_-]?key)",
-            r"[\w-]*\s*[:=]\s*",
+            r"(?i)(?:",
+            keyword!(),
+            r"[\w-]*|",
+            abbreviated_password!(),
+            r")\s*[:=]\s*",
             // Brackets, dots and separators mean code such as `config.token`, not a value.
             r#"([^\s"'`(){}\[\]<>;,.:=&][^\s"'`(){}\[\]<>;,.]{7,})(?:\s|$)"#,
         ),
@@ -131,11 +195,13 @@ pub struct Rule {
 }
 
 impl Rule {
-    pub fn accepts(&self, value: &[u8]) -> bool {
+    pub fn accepts(&self, line: &[u8], range: &Range<usize>) -> bool {
+        let value = &line[range.clone()];
+        let quoting = Quoting::before(line, range.start);
         match self.evidence {
             Evidence::Format => true,
-            Evidence::NotReference => !is_reference(value),
-            Evidence::Literal => !is_reference(value) && is_literal_secret(value),
+            Evidence::NotReference => !is_reference(value, quoting),
+            Evidence::Literal => !is_reference(value, quoting) && is_literal_secret(value),
             Evidence::Random => is_random(value),
         }
     }
@@ -155,12 +221,24 @@ fn compile_one(definition: &Definition) -> Result<Rule, regex::Error> {
     Ok(Rule { id: definition.id, regex, evidence: definition.evidence })
 }
 
-fn is_reference(value: &[u8]) -> bool {
+#[derive(Clone, Copy, PartialEq)]
+enum Quoting {
+    Single,
+    Other,
+}
+
+impl Quoting {
+    fn before(line: &[u8], start: usize) -> Self {
+        if line[..start].ends_with(b"'") { Self::Single } else { Self::Other }
+    }
+}
+
+fn is_reference(value: &[u8], quoting: Quoting) -> bool {
     is_wrapped(value, b"{", b"}")
         || is_wrapped(value, b"<", b">")
         || is_wrapped(value, b"%", b"%")
         || is_wrapped(value, b"$(", b")")
-        || is_shell_variable(value)
+        || is_variable(value, quoting)
         || contains(value, b"${")
         || contains(value, b"{{")
 }
@@ -169,10 +247,15 @@ fn is_wrapped(value: &[u8], open: &[u8], close: &[u8]) -> bool {
     value.starts_with(open) && value.ends_with(close)
 }
 
-fn is_shell_variable(value: &[u8]) -> bool {
-    value
-        .strip_prefix(b"$")
-        .is_some_and(|name| name.iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_'))
+/// Shells do not expand `$name` in single quotes, so there it may be a password.
+/// Conventional upper case names still count, because Compose files expand them.
+fn is_variable(value: &[u8], quoting: Quoting) -> bool {
+    let Some(name) = value.strip_prefix(b"$") else {
+        return false;
+    };
+    let is_name = name.iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_');
+    let has_lowercase = name.iter().any(u8::is_ascii_lowercase);
+    is_name && !(quoting == Quoting::Single && has_lowercase)
 }
 
 fn contains(value: &[u8], part: &[u8]) -> bool {
