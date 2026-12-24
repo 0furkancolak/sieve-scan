@@ -1,0 +1,52 @@
+use super::*;
+
+fn github_token() -> String {
+    ["gh", "p_", &"FAKE0".repeat(8)].concat()
+}
+
+fn scan(content: &[u8], allowlist: &str) -> Vec<Finding> {
+    let allowlist = Allowlist::parse(allowlist.as_bytes()).unwrap();
+    Detector::new().unwrap().scan("file", content, &allowlist)
+}
+
+#[test]
+fn reports_line_rule_and_masked_value() {
+    let content = format!("first\r\nsecond\r\n{}\r\n", github_token());
+    let expected =
+        Finding { path: "file".to_owned(), line: 3, rule: "github-token", masked: "ghp_****".to_owned() };
+    assert_eq!(scan(content.as_bytes(), ""), [expected]);
+}
+
+#[test]
+fn one_value_is_reported_once_by_the_most_specific_rule() {
+    let content = format!("token = \"{}\"", github_token());
+    let rules: Vec<_> = scan(content.as_bytes(), "").iter().map(|f| f.rule).collect();
+    assert_eq!(rules, ["github-token"]);
+}
+
+#[test]
+fn several_values_on_one_line_are_all_reported() {
+    let content = format!("{} password='{}'", github_token(), "notreal123");
+    let rules: Vec<_> = scan(content.as_bytes(), "").iter().map(|f| f.rule).collect();
+    assert_eq!(rules, ["github-token", "quoted-assignment"]);
+}
+
+#[test]
+fn an_allowed_rule_does_not_fall_through_to_a_general_one() {
+    let content = format!("token = \"{}\"", github_token());
+    assert_eq!(scan(content.as_bytes(), "rule github-token"), []);
+}
+
+#[test]
+fn inline_marker_covers_only_its_own_line() {
+    let token = github_token();
+    let content = format!("{token} # secret-scan:allow\n{token}\n");
+    let lines: Vec<_> = scan(content.as_bytes(), "").iter().map(|f| f.line).collect();
+    assert_eq!(lines, [2]);
+}
+
+#[test]
+fn finds_secrets_next_to_invalid_utf8() {
+    let content = [b"\xff\xfe ".as_slice(), github_token().as_bytes(), b" \xff"].concat();
+    assert_eq!(scan(&content, "").len(), 1);
+}

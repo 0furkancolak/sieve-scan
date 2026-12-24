@@ -1,0 +1,9 @@
+[package]
+name = "secret-scan"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Finds keys and passwords in a directory or in the files staged in git"
+
+[dependencies]
+regex = "1"

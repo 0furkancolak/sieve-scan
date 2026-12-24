@@ -1,0 +1,201 @@
+use regex::bytes::{Regex, RegexBuilder};
+
+use crate::entropy;
+
+#[cfg(test)]
+mod tests;
+
+const MIN_LITERAL_ENTROPY: f64 = 2.0;
+/// Hexadecimal text cannot exceed 4.0 bits, so hashes stay below this.
+const MIN_RANDOM_ENTROPY: f64 = 4.5;
+/// Longer runs are embedded images or bundles rather than keys.
+const MAX_RANDOM_LENGTH: usize = 200;
+const MIN_HASH_LENGTH: usize = 32;
+
+/// What a value must show, beyond matching the pattern, to be reported.
+#[derive(Clone, Copy)]
+enum Evidence {
+    /// The format is distinctive enough.
+    Format,
+    /// Not a variable reference such as `${PASSWORD}`.
+    NotReference,
+    /// Also not a plain word such as `access_token`.
+    Literal,
+    /// Looks randomly generated.
+    Random,
+}
+
+struct Definition {
+    id: &'static str,
+    evidence: Evidence,
+    pattern: &'static str,
+}
+
+/// Ordered from specific to general: the first rule to claim a value names it.
+/// Every pattern captures the secret itself in group 1.
+const DEFINITIONS: &[Definition] = &[
+    Definition {
+        id: "private-key",
+        evidence: Evidence::Format,
+        pattern: r"(-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----)",
+    },
+    Definition {
+        id: "aws-access-key-id",
+        evidence: Evidence::Format,
+        pattern: r"\b((?:AKIA|ASIA)[A-Z2-7]{16})\b",
+    },
+    Definition {
+        id: "aws-secret-access-key",
+        evidence: Evidence::Format,
+        pattern: r#"(?i)aws_?secret_?(?:access_?)?key["']?\s*[:=]\s*["']?([a-z0-9/+]{40})(?:[^a-z0-9/+=]|$)"#,
+    },
+    Definition {
+        id: "github-token",
+        evidence: Evidence::Format,
+        pattern: r"\b(gh[opusr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})",
+    },
+    Definition { id: "gitlab-token", evidence: Evidence::Format, pattern: r"\b(glpat-[A-Za-z0-9_-]{20,})" },
+    Definition {
+        id: "slack-token",
+        evidence: Evidence::Format,
+        pattern: r"\b(xox[abeoprs]-[A-Za-z0-9-]{20,})",
+    },
+    Definition {
+        id: "slack-webhook",
+        evidence: Evidence::Format,
+        pattern: r"hooks\.slack\.com/services/(T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]{20,})",
+    },
+    Definition {
+        id: "stripe-key",
+        evidence: Evidence::Format,
+        pattern: r"\b([sr]k_(?:live|test)_[A-Za-z0-9]{16,})",
+    },
+    Definition { id: "google-api-key", evidence: Evidence::Format, pattern: r"\b(AIza[A-Za-z0-9_-]{35})" },
+    Definition {
+        id: "anthropic-api-key",
+        evidence: Evidence::Format,
+        pattern: r"\b(sk-ant-[A-Za-z0-9_-]{20,})",
+    },
+    Definition {
+        id: "openai-api-key",
+        evidence: Evidence::Format,
+        pattern: r"\b(sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{48})",
+    },
+    Definition { id: "npm-token", evidence: Evidence::Format, pattern: r"\b(npm_[A-Za-z0-9]{36})\b" },
+    Definition {
+        id: "telegram-bot-token",
+        evidence: Evidence::Format,
+        pattern: r"\b([0-9]{8,10}:AA[A-Za-z0-9_-]{33})",
+    },
+    Definition {
+        id: "jwt",
+        evidence: Evidence::Format,
+        pattern: r"\b(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})",
+    },
+    Definition {
+        id: "url-password",
+        evidence: Evidence::NotReference,
+        pattern: r#"[A-Za-z][A-Za-z0-9+.-]*://[^\s/:@"']*:([^\s/@"']{3,})@"#,
+    },
+    Definition {
+        id: "quoted-assignment",
+        evidence: Evidence::Literal,
+        pattern: concat!(
+            r"(?i)(?:passw(?:or)?d|passphrase|pwd|secret|token|credential|(?:api|access|private|auth)[_-]?key)",
+            // Rest of the name, its closing quote and an optional type annotation.
+            r#"[\w-]*\\?["']?\s*(?::\s*&?(?:'static\s+)?\w+\s*=|=>|:=|=|:)"#,
+            r#"\s*\\?["'`]([^\s"'`]{8,})["'`]"#,
+        ),
+    },
+    Definition {
+        id: "unquoted-assignment",
+        evidence: Evidence::Literal,
+        pattern: concat!(
+            r"(?i)(?:passw(?:or)?d|passphrase|pwd|secret|token|credential|(?:api|access|private|auth)[_-]?key)",
+            r"[\w-]*\s*[:=]\s*",
+            // Brackets, dots and separators mean code such as `config.token`, not a value.
+            r#"([^\s"'`(){}\[\]<>;,.:=&][^\s"'`(){}\[\]<>;,.]{7,})(?:\s|$)"#,
+        ),
+    },
+    Definition {
+        id: "high-entropy",
+        evidence: Evidence::Random,
+        pattern: r"(?:\bsha(?:256|384|512)-[A-Za-z0-9+/=]+)|([A-Za-z0-9+/_-]{32,}={0,2})",
+    },
+];
+
+pub struct Rule {
+    pub id: &'static str,
+    pub regex: Regex,
+    evidence: Evidence,
+}
+
+impl Rule {
+    pub fn accepts(&self, value: &[u8]) -> bool {
+        match self.evidence {
+            Evidence::Format => true,
+            Evidence::NotReference => !is_reference(value),
+            Evidence::Literal => !is_reference(value) && is_literal_secret(value),
+            Evidence::Random => is_random(value),
+        }
+    }
+}
+
+pub fn ids() -> impl Iterator<Item = &'static str> {
+    DEFINITIONS.iter().map(|definition| definition.id)
+}
+
+pub fn compile() -> Result<Vec<Rule>, regex::Error> {
+    DEFINITIONS.iter().map(compile_one).collect()
+}
+
+fn compile_one(definition: &Definition) -> Result<Rule, regex::Error> {
+    // Without Unicode mode the patterns also work on files that are not UTF-8.
+    let regex = RegexBuilder::new(definition.pattern).unicode(false).build()?;
+    Ok(Rule { id: definition.id, regex, evidence: definition.evidence })
+}
+
+fn is_reference(value: &[u8]) -> bool {
+    is_wrapped(value, b"{", b"}")
+        || is_wrapped(value, b"<", b">")
+        || is_wrapped(value, b"%", b"%")
+        || is_wrapped(value, b"$(", b")")
+        || is_shell_variable(value)
+        || contains(value, b"${")
+        || contains(value, b"{{")
+}
+
+fn is_wrapped(value: &[u8], open: &[u8], close: &[u8]) -> bool {
+    value.starts_with(open) && value.ends_with(close)
+}
+
+fn is_shell_variable(value: &[u8]) -> bool {
+    value
+        .strip_prefix(b"$")
+        .is_some_and(|name| name.iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_'))
+}
+
+fn contains(value: &[u8], part: &[u8]) -> bool {
+    value.windows(part.len()).any(|window| window == part)
+}
+
+fn is_literal_secret(value: &[u8]) -> bool {
+    let only_words = value.iter().all(|byte| byte.is_ascii_alphabetic() || b"_-./:".contains(byte));
+    !only_words && entropy::bits_per_byte(value) >= MIN_LITERAL_ENTROPY
+}
+
+fn is_random(value: &[u8]) -> bool {
+    value.len() <= MAX_RANDOM_LENGTH
+        && !has_hash_segment(value)
+        && value.iter().any(u8::is_ascii_lowercase)
+        && value.iter().any(u8::is_ascii_uppercase)
+        && value.iter().any(u8::is_ascii_digit)
+        && entropy::bits_per_byte(value) >= MIN_RANDOM_ENTROPY
+}
+
+/// Recognizes links to a commit, such as `com/user/project/blob/<hash>/src`.
+fn has_hash_segment(value: &[u8]) -> bool {
+    value
+        .split(|&byte| byte == b'/')
+        .any(|segment| segment.len() >= MIN_HASH_LENGTH && segment.iter().all(u8::is_ascii_hexdigit))
+}
