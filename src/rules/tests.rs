@@ -1,13 +1,13 @@
 use super::*;
 
 /// Fake secrets are joined at run time, so none of them appears in the source.
-fn first_match(text: &str) -> Option<&'static str> {
+fn first_match(text: &str) -> Option<String> {
     let rules = compile().unwrap();
-    rules.iter().find(|rule| rule.secrets_in(text.as_bytes()).next().is_some()).map(|rule| rule.id)
+    rules.iter().find(|rule| rule.secrets_in(text.as_bytes()).next().is_some()).map(|rule| rule.id.clone())
 }
 
 fn assert_rule(expected: &str, parts: &[&str]) {
-    assert_eq!(first_match(&parts.concat()), Some(expected), "{parts:?}");
+    assert_eq!(first_match(&parts.concat()), Some(expected.to_owned()), "{parts:?}");
 }
 
 fn assert_clean(text: &str) {
@@ -19,7 +19,7 @@ fn every_rule_captures_the_secret_and_has_a_unique_id() {
     let rules = compile().unwrap();
     for rule in &rules {
         assert_eq!(rule.regex.captures_len(), 2, "{}", rule.id);
-        assert_eq!(ids().filter(|id| *id == rule.id).count(), 1, "{}", rule.id);
+        assert_eq!(ids().filter(|id| rule.id == *id).count(), 1, "{}", rule.id);
     }
 }
 

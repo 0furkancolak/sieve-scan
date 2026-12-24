@@ -1,4 +1,3 @@
-mod allowlist;
 mod cli;
 mod content;
 mod detector;
@@ -7,40 +6,36 @@ mod entropy;
 mod error;
 mod git;
 mod glob;
-mod mask;
+mod output;
 mod report;
 mod rules;
+mod scan;
+mod secret;
+mod settings;
+mod single;
 mod staged;
 
 use std::process::ExitCode;
 
-use cli::Command;
+use cli::{Command, Options};
 use error::ScanError;
 
 fn main() -> ExitCode {
-    match run() {
-        Ok(code) => code,
-        Err(error) => {
-            // Ignored on purpose: with stderr closed there is nowhere left to report to.
-            let _ = report::write_error(&error);
-            ExitCode::from(report::EXIT_ERROR)
-        }
-    }
+    let result = match cli::parse(std::env::args_os().skip(1)) {
+        Ok(Command::Help) => output::write_text(cli::HELP).map(|()| ExitCode::SUCCESS),
+        Ok(Command::Version) => output::write_text(cli::VERSION).map(|()| ExitCode::SUCCESS),
+        Ok(Command::Scan(options)) => scan(&options),
+        Err(error) => Err(error),
+    };
+    result.unwrap_or_else(|error| {
+        // Ignored on purpose: with stderr closed there is nowhere left to report to.
+        let _ = output::write_error(&error);
+        ExitCode::from(report::EXIT_ERROR)
+    })
 }
 
-fn run() -> Result<ExitCode, ScanError> {
-    let report = match cli::parse(std::env::args_os().skip(1))? {
-        Command::Help => {
-            report::write_text(cli::HELP)?;
-            return Ok(ExitCode::SUCCESS);
-        }
-        Command::Version => {
-            report::write_text(cli::VERSION)?;
-            return Ok(ExitCode::SUCCESS);
-        }
-        Command::Directory { root } => directory::scan(&root)?,
-        Command::Staged { timeout } => staged::scan(timeout)?,
-    };
-    report.write()?;
+fn scan(options: &Options) -> Result<ExitCode, ScanError> {
+    let report = scan::run(options)?;
+    output::write_report(&report, options.format)?;
     Ok(ExitCode::from(report.exit_code()))
 }

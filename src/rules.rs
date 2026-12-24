@@ -55,6 +55,10 @@ macro_rules! abbreviated_password {
     };
 }
 
+pub const PRIVATE_KEY: &str = "private-key";
+/// Compiled size, so that a pattern in a repository cannot exhaust the memory.
+const MAX_CUSTOM_RULE_BYTES: usize = 1024 * 1024;
+
 struct Definition {
     id: &'static str,
     evidence: Evidence,
@@ -66,7 +70,7 @@ struct Definition {
 /// `_`, which `\b` alone does not accept as a boundary.
 const DEFINITIONS: &[Definition] = &[
     Definition {
-        id: "private-key",
+        id: PRIVATE_KEY,
         evidence: Evidence::Format,
         pattern: r"(-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----)",
     },
@@ -224,19 +228,32 @@ const DEFINITIONS: &[Definition] = &[
 ];
 
 pub struct Rule {
-    pub id: &'static str,
-    pub regex: Regex,
+    pub id: String,
+    regex: Regex,
     evidence: Evidence,
 }
 
 impl Rule {
+    /// A rule written by the user. Its first group, if any, selects the secret.
+    pub fn custom(id: &str, pattern: &str) -> Result<Self, String> {
+        let regex = RegexBuilder::new(pattern)
+            .size_limit(MAX_CUSTOM_RULE_BYTES)
+            .build()
+            .map_err(|error| format!("invalid pattern: {error}"))?;
+        if regex.is_match(b"") {
+            return Err("the pattern also matches empty text".to_owned());
+        }
+        Ok(Self { id: id.to_owned(), regex, evidence: Evidence::Format })
+    }
+
     /// Positions of the values on this line that look like secrets.
     pub fn secrets_in<'a>(&'a self, line: &'a [u8]) -> impl Iterator<Item = Range<usize>> + 'a {
         self.regex.captures_iter(line).filter_map(|captures| {
-            let start = captures.get(0)?.start();
-            let secret = captures.get(1)?.range();
-            let candidate = Candidate { line, start, secret };
-            self.evidence.is_met_by(&candidate).then_some(candidate.secret)
+            let whole = captures.get(0)?;
+            let secret = if self.regex.captures_len() > 1 { captures.get(1)? } else { whole };
+            let candidate = Candidate { line, start: whole.start(), secret: secret.range() };
+            let is_secret = !secret.is_empty() && self.evidence.is_met_by(&candidate);
+            is_secret.then_some(candidate.secret)
         })
     }
 }
@@ -293,7 +310,7 @@ pub fn compile() -> Result<Vec<Rule>, regex::Error> {
 fn compile_one(definition: &Definition) -> Result<Rule, regex::Error> {
     // Without Unicode mode the patterns also work on files that are not UTF-8.
     let regex = RegexBuilder::new(definition.pattern).unicode(false).build()?;
-    Ok(Rule { id: definition.id, regex, evidence: definition.evidence })
+    Ok(Rule { id: definition.id.to_owned(), regex, evidence: definition.evidence })
 }
 
 /// `text` starts with a name, possibly after the `<` of an XML element.

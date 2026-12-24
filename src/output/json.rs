@@ -1,0 +1,58 @@
+use std::io::{self, Write};
+
+use crate::detector::Finding;
+use crate::report::Report;
+
+#[cfg(test)]
+mod tests;
+
+pub fn write(report: &Report, out: &mut impl Write) -> io::Result<()> {
+    writeln!(out, "{{")?;
+    let findings: Vec<String> = report.findings.iter().map(finding).collect();
+    writeln!(out, "  \"findings\": {},", array(&findings))?;
+    writeln!(out, "  \"accepted\": {},", report.accepted)?;
+    writeln!(out, "  \"files_scanned\": {},", report.scanned)?;
+    writeln!(out, "  \"skipped_binary\": {},", report.binary)?;
+    writeln!(out, "  \"skipped_too_large\": {},", strings(&report.too_large))?;
+    writeln!(out, "  \"unreadable\": {}", strings(&report.unreadable))?;
+    writeln!(out, "}}")?;
+    out.flush()
+}
+
+fn finding(finding: &Finding) -> String {
+    let commit = finding.commit.as_deref().map_or("null".to_owned(), string);
+    format!(
+        "{{\"commit\": {commit}, \"path\": {}, \"line\": {}, \"rule\": {}, \"masked\": {}}}",
+        string(&finding.path),
+        finding.line,
+        string(&finding.rule),
+        string(&finding.secret.masked()),
+    )
+}
+
+fn strings(values: &[String]) -> String {
+    let values: Vec<String> = values.iter().map(|value| string(value)).collect();
+    array(&values)
+}
+
+fn array(items: &[String]) -> String {
+    if items.is_empty() {
+        return "[]".to_owned();
+    }
+    format!("[\n    {}\n  ]", items.join(",\n    "))
+}
+
+fn string(text: &str) -> String {
+    let mut quoted = String::with_capacity(text.len() + 2);
+    quoted.push('"');
+    for character in text.chars() {
+        match character {
+            '"' | '\\' => quoted.extend(['\\', character]),
+            // Every control character lies below U+00A0, so four digits are enough.
+            _ if character.is_control() => quoted.push_str(&format!("\\u{:04x}", u32::from(character))),
+            _ => quoted.push(character),
+        }
+    }
+    quoted.push('"');
+    quoted
+}

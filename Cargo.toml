@@ -6,4 +6,12 @@ publish = false
 description = "Finds keys and passwords in a directory or in the files staged in git"
 
 [dependencies]
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 regex = "1"
+
+[dev-dependencies]
+serde_json = "1.0.157"
+
+# Regular expressions and password hashing are too slow for tests otherwise.
+[profile.dev.package."*"]
+opt-level = 3

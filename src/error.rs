@@ -6,8 +6,8 @@ use std::time::Duration;
 pub enum ScanError {
     Usage(String),
     Io { action: String, source: io::Error },
-    Allowlist { line: usize, reason: String },
-    AllowlistFile(String),
+    Settings { line: usize, reason: String },
+    SettingsFile(String),
     Git(String),
     GitTimeout(Duration),
     Rule(regex::Error),
@@ -24,11 +24,11 @@ impl fmt::Display for ScanError {
         match self {
             Self::Usage(reason) => write!(f, "{reason} (see --help)"),
             Self::Io { action, source } => write!(f, "cannot {action}: {source}"),
-            Self::Allowlist { line, reason } => {
-                write!(f, "{}:{line}: {reason}", crate::allowlist::FILE_NAME)
+            Self::Settings { line, reason } => {
+                write!(f, "{}:{line}: {reason}", crate::settings::FILE_NAME)
             }
-            Self::AllowlistFile(reason) => {
-                write!(f, "{}: {reason}", crate::allowlist::FILE_NAME)
+            Self::SettingsFile(reason) => {
+                write!(f, "{}: {reason}", crate::settings::FILE_NAME)
             }
             Self::Git(reason) => write!(f, "git: {reason}"),
             Self::GitTimeout(limit) => {
