@@ -108,8 +108,8 @@ biter.
 - Birden çok satıra bölünmüş değerler birleştirilmez. Özel anahtarlar başlık satırından tanınır.
 - UTF-16 dosyalar sıfır baytı içerdiği için ikili sayılır. Arşivlerin içi açılmaz.
 - 5 MiB sınırı ayarlanamaz. Sınırı aşan dosya uyarı olarak yazılır ama çıkış kodunu değiştirmez.
-- Yalnızca Unix benzeri sistemler hedeflenir. Linux'ta denendi. macOS'a özgü kod yoktur, ancak macOS'ta
-  **denenmedi**.
+- Yalnızca Unix benzeri sistemler hedeflenir. Linux'ta denendi. macOS'a özgü kod yoktur; kod
+  Linux'ta `aarch64-apple-darwin` hedefi için tip kontrolünden geçti, ancak macOS'ta **denenmedi**.
 
 ## Geliştirme
 
