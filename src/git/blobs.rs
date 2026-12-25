@@ -83,7 +83,7 @@ fn serve(
     }
 }
 
-/// An answer is `<id> blob <size>\n<content>\n` or `<name> missing\n`.
+/// An answer is `<id> <kind> <size>\n<content>\n` or `<name> missing\n`.
 fn read_answer(stdout: &mut impl BufRead, max_bytes: u64) -> Answer {
     let mut header = String::new();
     stdout.by_ref().take(MAX_HEADER_BYTES).read_line(&mut header)?;
@@ -94,11 +94,15 @@ fn read_answer(stdout: &mut impl BufRead, max_bytes: u64) -> Answer {
     if header.ends_with(" missing") {
         return Ok(None);
     }
-    let size =
-        header.split_once(" blob ").and_then(|(_, size)| size.parse().ok()).ok_or_else(unexpected_answer)?;
+    let size = size_in(header).ok_or_else(unexpected_answer)?;
     let content = read_content(stdout, size, max_bytes)?;
     expect_newline(stdout)?;
     Ok(Some(content))
+}
+
+fn size_in(header: &str) -> Option<u64> {
+    let (_, size) = header.split_once(" blob ").or_else(|| header.split_once(" commit "))?;
+    size.parse().ok()
 }
 
 fn read_content(stdout: &mut impl BufRead, size: u64, max_bytes: u64) -> io::Result<Content> {

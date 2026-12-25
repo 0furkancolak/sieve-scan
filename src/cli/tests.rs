@@ -37,8 +37,14 @@ fn selects_the_source() {
     let since = Some("main~3".to_owned());
     assert_eq!(options(&["--history", "--since", "main~3"]).source, Source::History { since });
     assert_eq!(options(&["-"]).source, Source::Stdin);
+    let added = options(&["--added-only", "--staged"]);
+    assert_eq!(added.source, Source::Staged { lines: Lines::Added });
+    assert_eq!(options(&["--diff", "main"]).source, Source::Diff { base: "main".to_owned() });
     let staged = options(&["--staged", "--timeout", "5"]);
-    assert_eq!((staged.source, staged.timeout), (Source::Staged, Duration::from_secs(5)));
+    assert_eq!(
+        (staged.source, staged.timeout),
+        (Source::Staged { lines: Lines::All }, Duration::from_secs(5))
+    );
 }
 
 #[test]
@@ -53,7 +59,14 @@ fn reads_sizes_with_units() {
 
 #[test]
 fn rejects_invalid_combinations() {
-    let invalid: [&[&str]; 20] = [
+    let invalid: &[&[&str]] = &[
+        &["--added-only"],
+        &["--history", "--added-only"],
+        &["--diff"],
+        &["--diff", "main", "a"],
+        &["--diff", "main", "--staged"],
+        &["--diff", "main", "--history"],
+        &["--diff", "main", "--respect-gitignore"],
         &["--unknown"],
         &["a", "b"],
         &["--staged", "a"],

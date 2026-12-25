@@ -6,9 +6,14 @@ Finds keys and passwords in files and prints them masked.
 Usage:
   sieve-scan [PATH]    scan a directory or a single file (default: .)
   sieve-scan -         scan standard input
-  sieve-scan --staged  scan the content staged in git
+  sieve-scan --staged [--added-only]
+                       scan the files staged in git
+  sieve-scan --diff COMMIT
+                       scan the lines that the current branch added since it
+                       left COMMIT, such as `origin/main`
   sieve-scan --history [--since COMMIT]
-                       scan every version of every file in the git history
+                       scan every version of every file, and every commit
+                       message, in the git history
 
   sieve-scan rules           list the rules
   sieve-scan explain RULE    what a rule finds and what to do after a leak
@@ -19,6 +24,7 @@ Usage:
 
 Options:
   --staged            read staged content from the git index, not the working tree
+  --added-only        with --staged, only lines that the file did not have before
   --since COMMIT      with --history, only commits after this one on the current branch
   --respect-gitignore skip files that git ignores, unless they are tracked
   --baseline FILE     do not report findings listed in this file
@@ -35,8 +41,8 @@ Options:
 
 False alarms:
   Add a `sieve-scan:allow` comment to the line, or list a path or rule in
-  .sieve-scan-allow. With --staged and --history this file is read from the git
-  index, so run `git add` after changing it.
+  .sieve-scan-allow. With --staged, --diff and --history this file is read from
+  the git index, so run `git add` after changing it.
 
 Settings in .sieve-scan-allow, one per line:
   path <pattern>                    do not scan these files

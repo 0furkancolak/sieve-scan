@@ -9,7 +9,7 @@ fn parse(mut output: &[u8]) -> io::Result<Vec<Record>> {
 }
 
 fn file(path: &str, object: &str) -> Record {
-    Record::File(ChangedFile { path: path.to_owned(), object: object.to_owned() })
+    Record::File(ChangedFile { path: path.to_owned(), object: object.to_owned(), previous: None })
 }
 
 #[test]
@@ -36,6 +36,17 @@ fn reads_commits_and_merges() {
         file("a", "ccc"),
     ];
     assert_eq!(parse(output).unwrap(), expected);
+}
+
+#[test]
+fn a_renamed_file_has_its_new_path_and_its_old_content() {
+    let output = b":100644 100644 aaa bbb R086\0old\0new\0:100644 100644 ccc ddd M\0b\0";
+    let changed = |path: &str, previous: &str, object: &str| {
+        let previous = Some(previous.to_owned());
+        Record::File(ChangedFile { path: path.to_owned(), object: object.to_owned(), previous })
+    };
+    assert_eq!(parse(output).unwrap(), [changed("new", "aaa", "bbb"), changed("b", "ccc", "ddd")]);
+    assert!(parse(b":100644 100644 aaa bbb R086\0old\0").is_err());
 }
 
 #[test]

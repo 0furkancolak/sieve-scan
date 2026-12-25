@@ -32,6 +32,8 @@ const SHELLS: &str = "bash zsh fish";
 
 const OPTIONS: &[CommandOption] = &[
     option("--staged", Value::None, "scan the content staged in git"),
+    option("--added-only", Value::None, "with --staged, only added lines"),
+    option("--diff", Value::Any, "lines the branch added since this commit"),
     option("--history", Value::None, "scan the git history"),
     option("--since", Value::Any, "only commits after this one"),
     option("--respect-gitignore", Value::None, "skip files that git ignores"),

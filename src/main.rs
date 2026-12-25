@@ -1,4 +1,5 @@
 mod baseline;
+mod batch;
 mod cli;
 mod commands;
 mod content;
@@ -10,6 +11,8 @@ mod git;
 mod glob;
 mod history;
 mod output;
+mod parallel;
+mod progress;
 mod report;
 mod rules;
 mod scan;

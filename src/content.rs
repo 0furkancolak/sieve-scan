@@ -19,6 +19,16 @@ pub enum Content {
     TooLarge,
 }
 
+impl Content {
+    /// Bytes held in memory.
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Text(text) => text.len(),
+            Self::Binary | Self::TooLarge => 0,
+        }
+    }
+}
+
 /// Opening a pipe would block forever, so anything but a regular file is refused.
 pub fn read_file(path: &Path, max_bytes: u64) -> io::Result<Content> {
     if !fs::metadata(path)?.is_file() {

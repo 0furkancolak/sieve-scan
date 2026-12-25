@@ -2,12 +2,12 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs::File;
 use std::io::Read;
-use std::num::NonZero;
-use std::thread;
 
-use argon2::{Algorithm, Argon2, Params, Version};
+use argon2::{Algorithm, Argon2, Block, Params, Version};
 
 use crate::error::ScanError;
+use crate::parallel;
+use crate::progress::Progress;
 use crate::secret::Secret;
 
 #[cfg(test)]
@@ -19,8 +19,6 @@ const FINGERPRINT_BYTES: usize = 32;
 const MEMORY_KIB: u32 = 19 * 1024;
 const PASSES: u32 = 2;
 const LANES: u32 = 1;
-/// Each thread needs the memory above.
-const MAX_THREADS: usize = 8;
 
 /// Different for every baseline, so that no table of hashes can be prepared.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,13 +46,16 @@ impl Fingerprint {
         parse_hex(text).map(Self)
     }
 
-    fn of(secret: &Secret, salt: &Salt) -> Result<Self, argon2::Error> {
+    /// `memory` is only scratch space. Reusing it saves asking the system for it again.
+    fn of(secret: &Secret, salt: &Salt, memory: &mut Vec<Block>) -> Result<Self, argon2::Error> {
         let params = Params::new(MEMORY_KIB, PASSES, LANES, Some(FINGERPRINT_BYTES))?;
+        memory.resize(params.block_count(), Block::default());
         let mut fingerprint = [0; FINGERPRINT_BYTES];
-        Argon2::new(Algorithm::Argon2id, Version::V0x13, params).hash_password_into(
+        Argon2::new(Algorithm::Argon2id, Version::V0x13, params).hash_password_into_with_memory(
             &secret.identity(),
             &salt.0,
             &mut fingerprint,
+            memory.as_mut_slice(),
         )?;
         Ok(Self(fingerprint))
     }
@@ -63,25 +64,16 @@ impl Fingerprint {
 /// Hashes every distinct secret once, on several threads.
 pub fn fingerprints<'a>(
     salt: &Salt,
-    secrets: impl Iterator<Item = &'a Secret>,
+    secrets: impl IntoIterator<Item = &'a Secret>,
 ) -> Result<HashMap<Secret, Fingerprint>, ScanError> {
-    let distinct: Vec<&Secret> = secrets.collect::<HashSet<_>>().into_iter().collect();
-    let threads = thread::available_parallelism().map_or(1, NonZero::get).min(MAX_THREADS);
-    let share = distinct.len().div_ceil(threads).max(1);
-    let hash_all = |secrets: &[&Secret]| -> Result<Vec<(Secret, Fingerprint)>, argon2::Error> {
-        secrets.iter().map(|&secret| Ok((secret.clone(), Fingerprint::of(secret, salt)?))).collect()
-    };
-    let hash_all = &hash_all;
-    let mut known = HashMap::with_capacity(distinct.len());
-    thread::scope(|scope| {
-        let workers: Vec<_> =
-            distinct.chunks(share).map(|chunk| scope.spawn(move || hash_all(chunk))).collect();
-        for worker in workers {
-            let hashed = worker.join().map_err(|_| hash_error("a thread failed"))?;
-            known.extend(hashed.map_err(hash_error)?);
-        }
-        Ok(known)
-    })
+    let distinct: Vec<&Secret> = secrets.into_iter().collect::<HashSet<_>>().into_iter().collect();
+    let progress = Progress::new("fingerprints computed", Some(distinct.len()));
+    let hashed = parallel::map_with(&distinct, Vec::new, |memory, &secret| {
+        let fingerprint = Fingerprint::of(secret, salt, memory);
+        progress.advance();
+        Ok((secret.clone(), fingerprint?))
+    });
+    hashed.into_iter().collect::<Result<_, argon2::Error>>().map_err(hash_error)
 }
 
 fn hash_error(reason: impl fmt::Display) -> ScanError {

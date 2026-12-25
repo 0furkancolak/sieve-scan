@@ -12,7 +12,8 @@ pub fn run(options: &Options) -> Result<Report, ScanError> {
         Source::Path { path, .. } if path.exists() && !path.is_dir() => single::scan_file(path, report),
         Source::Path { path, .. } => directory::scan(path, report),
         Source::Stdin => single::scan_stdin(report),
-        Source::Staged => staged::scan(options.timeout, report),
+        Source::Staged { lines } => staged::scan(*lines, options.timeout, report),
+        Source::Diff { base } => staged::scan_diff(base, options.timeout, report),
         Source::History { since } => history::scan(since.as_deref(), options.timeout, report),
     }
 }

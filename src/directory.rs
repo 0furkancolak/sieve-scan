@@ -7,6 +7,8 @@ use crate::content;
 use crate::detector::Detector;
 use crate::error::ScanError;
 use crate::git;
+use crate::parallel;
+use crate::progress::Progress;
 use crate::report::Report;
 use crate::settings::Settings;
 
@@ -19,49 +21,82 @@ struct Entry {
     name: String,
 }
 
+/// What a missing file means.
+#[derive(Clone, Copy, PartialEq)]
+enum Missing {
+    Problem,
+    /// Deleted, but the deletion is not staged yet.
+    Expected,
+}
+
 /// Scans only what git tracks or would add.
-pub fn scan_not_ignored(root: &Path, timeout: Duration, mut report: Report) -> Result<Report, ScanError> {
+pub fn scan_not_ignored(root: &Path, timeout: Duration, report: Report) -> Result<Report, ScanError> {
     git::check_repository(root, timeout)?;
     let detector = Detector::new(Settings::load(root)?)?;
-    for file in git::files_not_ignored(root, timeout)? {
-        let entry = Entry { path: root.join(&file), name: file.to_string_lossy().into_owned() };
-        match visit(&entry, &detector, &mut report) {
-            // A submodule or another repository. Its files are its own business.
-            Ok(_children) => {}
-            // Deleted, but the deletion is not staged yet.
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => report.add_unreadable(&entry.name, &error),
-        }
-    }
-    Ok(report)
+    let files = git::files_not_ignored(root, timeout)?;
+    let entries: Vec<Entry> = files
+        .iter()
+        .map(|file| Entry { path: root.join(file), name: file.to_string_lossy().into_owned() })
+        .collect();
+    Ok(scan_entries(&entries, Missing::Expected, &detector, report))
 }
 
 pub fn scan(root: &Path, mut report: Report) -> Result<Report, ScanError> {
-    let mut pending =
-        list(root, "").map_err(|error| ScanError::io(format!("scan {}", root.display()), error))?;
+    let pending = list(root, "").map_err(|error| ScanError::io(format!("scan {}", root.display()), error))?;
     let detector = Detector::new(Settings::load(root)?)?;
+    let entries = find_files(pending, &detector, &mut report);
+    Ok(scan_entries(&entries, Missing::Problem, &detector, report))
+}
+
+/// Everything below the pending entries that is not a directory, in order.
+fn find_files(mut pending: Vec<Entry>, detector: &Detector, report: &mut Report) -> Vec<Entry> {
+    let mut files = Vec::new();
     // An explicit stack, so deeply nested directories cannot exhaust the call stack.
     while let Some(entry) = pending.pop() {
-        match visit(&entry, &detector, &mut report) {
-            Ok(children) => pending.extend(children),
+        match children(&entry, detector) {
+            Ok(Some(children)) => pending.extend(children),
+            Ok(None) => files.push(entry),
             Err(error) => report.add_unreadable(&entry.name, &error),
         }
     }
-    Ok(report)
+    files
 }
 
-/// Scans a file, or returns the children of a directory.
-fn visit(entry: &Entry, detector: &Detector, report: &mut Report) -> io::Result<Vec<Entry>> {
+/// Returns `None` for anything but a directory.
+fn children(entry: &Entry, detector: &Detector) -> io::Result<Option<Vec<Entry>>> {
+    if !fs::symlink_metadata(&entry.path)?.is_dir() {
+        return Ok(None);
+    }
+    if detector.allows_directory(&entry.name) {
+        return Ok(Some(Vec::new()));
+    }
+    list(&entry.path, &format!("{}/", entry.name)).map(Some)
+}
+
+fn scan_entries(entries: &[Entry], missing: Missing, detector: &Detector, mut report: Report) -> Report {
+    let progress = Progress::new("files scanned", Some(entries.len()));
+    let parts = parallel::map(entries, |entry| {
+        let mut part = Report::new(report.max_bytes);
+        match scan_file(entry, detector, &mut part) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound && missing == Missing::Expected => {}
+            Err(error) => part.add_unreadable(&entry.name, &error),
+            Ok(()) => {}
+        }
+        progress.advance();
+        part
+    });
+    parts.into_iter().for_each(|part| report.append(part));
+    report
+}
+
+fn scan_file(entry: &Entry, detector: &Detector, report: &mut Report) -> io::Result<()> {
     // Symlinks are not followed and pipes are not opened: they could loop or block.
-    let kind = fs::symlink_metadata(&entry.path)?.file_type();
-    if kind.is_dir() && !detector.allows_directory(&entry.name) {
-        return list(&entry.path, &format!("{}/", entry.name));
-    }
-    if kind.is_file() && !detector.allows_file(&entry.name) {
+    // A directory here is another repository, whose files are its own business.
+    if fs::symlink_metadata(&entry.path)?.is_file() && !detector.allows_file(&entry.name) {
         let content = content::read_file(&entry.path, report.max_bytes)?;
-        report.add_content(&entry.name, content, detector);
+        report.add_content(&entry.name, &content, detector);
     }
-    Ok(Vec::new())
+    Ok(())
 }
 
 /// Sorted in reverse, so that popping from the stack visits names in order.

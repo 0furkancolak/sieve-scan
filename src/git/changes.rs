@@ -22,11 +22,17 @@ const LIST_STAGED: &[&str] = &[
     "--no-ext-diff",
     "--diff-filter=ACMT",
 ];
+const RENAMES: &str = "--find-renames";
+/// Changes from the point where the branch left the base. Uses the same format.
+const LIST_DIFF: &[&str] =
+    &["diff", "--raw", "-z", "--no-abbrev", RENAMES, "--no-relative", "--no-ext-diff", "--diff-filter=ACMRT"];
 /// `-c` shows a merge only where the result differs from every parent. Everything
 /// else in it was already shown by the commits that were merged.
 const LIST_CHANGES: &[&str] = &[
     "diff-tree",
     "--stdin",
+    // Also commits without changes, because their messages are scanned.
+    "--always",
     "-r",
     "-c",
     "--root",
@@ -53,7 +59,21 @@ pub struct Changes {
 
 impl Changes {
     pub fn staged(timeout: Duration) -> Result<Self, ScanError> {
-        let mut diff = GitProcess::spawn(&mut git(LIST_STAGED))?;
+        Self::diff(LIST_STAGED, timeout)
+    }
+
+    /// A renamed file is compared with the file it was before.
+    pub fn staged_with_renames(timeout: Duration) -> Result<Self, ScanError> {
+        Self::diff(&[LIST_DIFF, &["--cached"]].concat(), timeout)
+    }
+
+    pub fn since_branching(base: &str, timeout: Duration) -> Result<Self, ScanError> {
+        let range = format!("{base}...HEAD");
+        Self::diff(&[LIST_DIFF, &[&range, "--"]].concat(), timeout)
+    }
+
+    fn diff(arguments: &[&str], timeout: Duration) -> Result<Self, ScanError> {
+        let mut diff = GitProcess::spawn(&mut git(arguments))?;
         let output = diff.take_output()?;
         Ok(Self { processes: vec![diff], records: read_in_background(output), timeout })
     }

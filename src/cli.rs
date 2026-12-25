@@ -50,10 +50,27 @@ pub struct Options {
 
 #[derive(Debug, PartialEq)]
 pub enum Source {
-    Path { path: PathBuf, selection: Selection },
+    Path {
+        path: PathBuf,
+        selection: Selection,
+    },
     Stdin,
-    Staged,
-    History { since: Option<String> },
+    Staged {
+        lines: Lines,
+    },
+    /// Lines that the current branch added since it left this commit.
+    Diff {
+        base: String,
+    },
+    History {
+        since: Option<String>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Lines {
+    All,
+    Added,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,6 +91,8 @@ pub enum BaselineUse {
 struct Arguments {
     input: Option<OsString>,
     staged: bool,
+    added_only: bool,
+    diff: Option<String>,
     history: bool,
     since: Option<String>,
     respect_gitignore: bool,
@@ -123,8 +142,10 @@ fn parse_scan(mut args: impl Iterator<Item = OsString>) -> Result<Command, ScanE
             Some("-h" | "--help") => return Ok(Command::Help),
             Some("-V" | "--version") => return Ok(Command::Version),
             Some("--staged") => parsed.staged = true,
+            Some("--added-only") => parsed.added_only = true,
+            Some("--diff") => parsed.diff = Some(parse_commit("--diff", args.next())?),
             Some("--history") => parsed.history = true,
-            Some("--since") => parsed.since = Some(parse_commit(args.next())?),
+            Some("--since") => parsed.since = Some(parse_commit("--since", args.next())?),
             Some("--respect-gitignore") => parsed.respect_gitignore = true,
             Some("--baseline") => {
                 let path = parse_baseline_path(&parsed.baseline, args.next())?;
@@ -149,9 +170,9 @@ fn parse_scan(mut args: impl Iterator<Item = OsString>) -> Result<Command, ScanE
 }
 
 fn into_options(mut parsed: Arguments) -> Result<Options, ScanError> {
-    let uses_git = parsed.staged || parsed.history || parsed.respect_gitignore;
+    let uses_git = parsed.staged || parsed.diff.is_some() || parsed.history || parsed.respect_gitignore;
     if parsed.timeout.is_some() && !uses_git {
-        return Err(usage("--timeout only works with --staged, --history or --respect-gitignore"));
+        return Err(usage("--timeout only works with --staged, --diff, --history or --respect-gitignore"));
     }
     Ok(Options {
         baseline: std::mem::take(&mut parsed.baseline),
@@ -167,17 +188,30 @@ fn select_source(parsed: Arguments) -> Result<Source, ScanError> {
     if parsed.since.is_some() && !parsed.history {
         return Err(usage("--since only works with --history"));
     }
-    let selection = if parsed.respect_gitignore { Selection::NotIgnored } else { Selection::AllFiles };
-    match (parsed.staged, parsed.history, parsed.input) {
-        (true, true, _) => Err(usage("--staged and --history cannot be combined")),
-        (true, _, Some(_)) | (_, true, Some(_)) => Err(usage("--staged and --history do not take a path")),
-        (false, false, input) => select_path(input, selection),
-        _ if selection == Selection::NotIgnored => {
-            Err(usage("--respect-gitignore only works with a directory"))
-        }
-        (true, ..) => Ok(Source::Staged),
-        (_, true, _) => Ok(Source::History { since: parsed.since }),
+    if parsed.added_only && !parsed.staged {
+        return Err(usage("--added-only only works with --staged"));
     }
+    let modes = [parsed.staged, parsed.diff.is_some(), parsed.history];
+    match modes.iter().filter(|is_used| **is_used).count() {
+        0 => {
+            let selection =
+                if parsed.respect_gitignore { Selection::NotIgnored } else { Selection::AllFiles };
+            return select_path(parsed.input, selection);
+        }
+        1 => {}
+        _ => return Err(usage("only one of --staged, --diff and --history can be used")),
+    }
+    if parsed.input.is_some() {
+        return Err(usage("--staged, --diff and --history do not take a path"));
+    }
+    if parsed.respect_gitignore {
+        return Err(usage("--respect-gitignore only works with a directory"));
+    }
+    Ok(match parsed.diff {
+        Some(base) => Source::Diff { base },
+        None if parsed.history => Source::History { since: parsed.since },
+        None => Source::Staged { lines: if parsed.added_only { Lines::Added } else { Lines::All } },
+    })
 }
 
 fn select_path(input: Option<OsString>, selection: Selection) -> Result<Source, ScanError> {
@@ -191,8 +225,10 @@ fn select_path(input: Option<OsString>, selection: Selection) -> Result<Source, 
     Ok(Source::Path { path, selection })
 }
 
-fn parse_commit(value: Option<OsString>) -> Result<String, ScanError> {
-    value.and_then(|value| value.into_string().ok()).ok_or_else(|| usage("--since needs a commit"))
+fn parse_commit(option: &str, value: Option<OsString>) -> Result<String, ScanError> {
+    value
+        .and_then(|value| value.into_string().ok())
+        .ok_or_else(|| ScanError::Usage(format!("{option} needs a commit")))
 }
 
 fn parse_baseline_path(current: &BaselineUse, value: Option<OsString>) -> Result<PathBuf, ScanError> {

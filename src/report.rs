@@ -38,32 +38,35 @@ impl Report {
         }
     }
 
-    pub fn add_content(&mut self, path: &str, content: Content, detector: &Detector) {
-        if let Some(text) = self.count(path, content) {
-            self.findings.extend(detector.scan(path, &text));
+    pub fn add_content(&mut self, path: &str, content: &Content, detector: &Detector) {
+        match content {
+            Content::TooLarge => self.too_large.push(path.to_owned()),
+            Content::Binary => self.binary += 1,
+            Content::Text(text) => {
+                self.scanned += 1;
+                self.findings.extend(detector.scan(path, text));
+            }
         }
     }
 
     /// For input named by the user, where skipping would hide that nothing was scanned.
-    pub fn add_requested(&mut self, path: &str, content: Content, detector: &Detector) {
-        if content == Content::TooLarge {
+    pub fn add_requested(&mut self, path: &str, content: &Content, detector: &Detector) {
+        if *content == Content::TooLarge {
             self.unreadable.push(format!("{path}: larger than {} bytes", self.max_bytes));
         } else {
             self.add_content(path, content, detector);
         }
     }
 
-    /// Returns the text if there is any to scan.
-    pub fn count(&mut self, path: &str, content: Content) -> Option<Vec<u8>> {
-        match content {
-            Content::TooLarge => self.too_large.push(path.to_owned()),
-            Content::Binary => self.binary += 1,
-            Content::Text(text) => {
-                self.scanned += 1;
-                return Some(text);
-            }
-        }
-        None
+    /// Adds the result of another part of the same scan.
+    pub fn append(&mut self, part: Self) {
+        self.findings.extend(part.findings);
+        self.accepted += part.accepted;
+        self.scanned += part.scanned;
+        self.binary += part.binary;
+        self.too_large.extend(part.too_large);
+        self.unreadable.extend(part.unreadable);
+        self.warnings.extend(part.warnings);
     }
 
     pub fn add_unreadable(&mut self, path: &str, error: &io::Error) {

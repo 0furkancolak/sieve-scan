@@ -25,6 +25,16 @@ pub struct ChangedFile {
     /// Relative to the repository root.
     pub path: String,
     pub object: String,
+    /// Content before the change. `None` for a new file and for a merge.
+    pub previous: Option<String>,
+}
+
+/// The parts of a header that matter here.
+struct Header<'a> {
+    mode: &'a str,
+    object: &'a str,
+    previous: Option<&'a str>,
+    is_rename: bool,
 }
 
 /// Returns `None` at the end of the output.
@@ -37,18 +47,26 @@ pub fn read_record(source: &mut impl BufRead) -> io::Result<Option<Record>> {
         let is_commit = !header.is_empty() && header.bytes().all(|byte| byte.is_ascii_hexdigit());
         return if is_commit { Ok(Some(Record::Commit(header))) } else { Err(unexpected_answer()) };
     }
-    let path = read_field(source)?.ok_or_else(unexpected_answer)?;
-    let (mode, object) = new_side(&header).ok_or_else(unexpected_answer)?;
-    if !mode.starts_with(REGULAR_FILE_MODE) {
+    let mut path = read_field(source)?.ok_or_else(unexpected_answer)?;
+    let header = parse_header(&header).ok_or_else(unexpected_answer)?;
+    if header.is_rename {
+        // The first path is the old one.
+        path = read_field(source)?.ok_or_else(unexpected_answer)?;
+    }
+    if !header.mode.starts_with(REGULAR_FILE_MODE) {
         return Ok(Some(Record::Other));
     }
     let path = String::from_utf8_lossy(&path).into_owned();
-    Ok(Some(Record::File(ChangedFile { path, object: object.to_owned() })))
+    Ok(Some(Record::File(ChangedFile {
+        path,
+        object: header.object.to_owned(),
+        previous: header.previous.map(str::to_owned),
+    })))
 }
 
 /// `:<old mode> <new mode> <old id> <new id> <status>`. A merge has one colon, one
 /// old mode and one old id for each parent.
-fn new_side(header: &str) -> Option<(&str, &str)> {
+fn parse_header(header: &str) -> Option<Header<'_>> {
     let fields = header.trim_start_matches(':');
     let parents = header.len() - fields.len();
     let columns: Vec<&str> = fields.split(' ').collect();
@@ -56,7 +74,14 @@ fn new_side(header: &str) -> Option<(&str, &str)> {
     if columns.len() != expected_columns {
         return None;
     }
-    Some((columns[parents], columns[2 * parents + 1]))
+    let previous = columns[parents + 1];
+    let has_previous = parents == 1 && previous.bytes().any(|digit| digit != b'0');
+    Some(Header {
+        mode: columns[parents],
+        object: columns[2 * parents + 1],
+        previous: has_previous.then_some(previous),
+        is_rename: columns.last()?.starts_with(['R', 'C']),
+    })
 }
 
 fn read_field(source: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
