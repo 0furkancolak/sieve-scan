@@ -13,8 +13,8 @@ fn reads_paths_rules_and_comments() {
     let settings = Settings::parse(text.as_bytes()).unwrap();
     assert!(settings.allows_directory("tests/data"));
     assert!(settings.allows_file("with space.txt"));
-    assert!(settings.allows_rule("jwt"));
-    assert!(!settings.allows_rule("github-token"));
+    assert!(settings.allows_rule("jwt", "a.txt"));
+    assert!(!settings.allows_rule("github-token", "a.txt"));
     assert!(!settings.allows_file("src/main.rs"));
 }
 
@@ -45,7 +45,7 @@ fn finds_the_inline_marker() {
 #[test]
 fn custom_rules_are_known_regardless_of_order() {
     let settings = Settings::parse(b"rule acme-key\ndefine  acme-key  ACME-\\d+ x \n").unwrap();
-    assert!(settings.allows_rule("acme-key"));
+    assert!(settings.allows_rule("acme-key", "a.txt"));
 }
 
 #[test]
@@ -55,4 +55,40 @@ fn the_number_of_custom_rules_is_limited() {
     };
     assert!(Settings::parse(define(MAX_CUSTOM_RULES).as_bytes()).is_ok());
     assert!(parse_error(&define(MAX_CUSTOM_RULES + 1)).contains("more than 100 rules"));
+}
+
+fn with_included(root: &str, included: &str) -> Result<Settings, ScanError> {
+    Settings::load_with(|name| {
+        let text = match name {
+            FILE_NAME => root,
+            "sub/dir/.sieve-scan-allow" => included,
+            _ => return Ok(None),
+        };
+        Ok(Some(Content::Text(text.as_bytes().to_vec())))
+    })
+}
+
+#[test]
+fn included_settings_only_cover_their_directory() {
+    let settings = with_included("include sub/dir/\n", "path data/\nrule jwt\n").unwrap();
+    assert!(settings.allows_file("sub/dir/data/a.txt"));
+    assert!(settings.allows_directory("sub/dir/data"));
+    assert!(settings.allows_rule("jwt", "sub/dir/b.txt"));
+    for outside in ["data/a.txt", "sub/data/a.txt", "sub/dir2/data/a.txt"] {
+        assert!(!settings.allows_file(outside), "{outside}");
+        assert!(!settings.allows_rule("jwt", outside), "{outside}");
+    }
+}
+
+#[test]
+fn included_settings_cannot_change_the_rest_of_the_project() {
+    for line in ["define a-b abc", "severity jwt low", "include x", "rule no-such-rule", "nonsense"] {
+        let error = with_included("include sub/dir", line).err().unwrap().to_string();
+        assert!(error.starts_with("sub/dir/.sieve-scan-allow:"), "{error}");
+    }
+    assert!(with_included("include sub/dir\ndefine a-b abc", "rule a-b").is_ok());
+    for path in ["", "/etc", "../x", "./x", "a//b", "missing"] {
+        let error = with_included(&format!("include {path}"), "").err().unwrap().to_string();
+        assert!(error.starts_with(".sieve-scan-allow:1:"), "{error}");
+    }
 }

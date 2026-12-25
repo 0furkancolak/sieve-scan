@@ -2,6 +2,7 @@ use std::io;
 
 use crate::content::Content;
 use crate::detector::{Detector, Finding};
+use crate::severity::Severity;
 
 #[cfg(test)]
 mod tests;
@@ -69,8 +70,9 @@ impl Report {
         self.unreadable.push(format!("{path}: {error}"));
     }
 
-    pub fn exit_code(&self) -> u8 {
-        if !self.findings.is_empty() {
+    /// Findings below the given severity are shown but do not fail the scan.
+    pub fn exit_code(&self, fail_on: Severity) -> u8 {
+        if self.findings.iter().any(|finding| finding.severity >= fail_on) {
             EXIT_FOUND
         } else if !self.unreadable.is_empty() {
             EXIT_ERROR

@@ -3,7 +3,13 @@ use super::*;
 /// Fake secrets are joined at run time, so none of them appears in the source.
 fn first_match(text: &str) -> Option<String> {
     let rules = compile().unwrap();
-    rules.iter().find(|rule| rule.secrets_in(text.as_bytes()).next().is_some()).map(|rule| rule.id.clone())
+    let is_match = |rule: &&Rule| {
+        let found = text.lines().any(|line| rule.secrets_in(line.as_bytes()).next().is_some());
+        // The search of the whole text must never rule out a line that matches.
+        assert!(!found || rule.may_match(text.as_bytes()), "{}", rule.id);
+        found
+    };
+    rules.iter().find(is_match).map(|rule| rule.id.clone())
 }
 
 fn assert_rule(expected: &str, parts: &[&str]) {
@@ -344,4 +350,176 @@ fn names_that_describe_a_secret_are_not_secret() {
     assert_rule("unquoted-assignment", &["tokenizer_api_key = ", "notreal123X"]);
     assert_rule("quoted-assignment", &["secret_name_key = \"", "notreal123X", "\""]);
     assert_rule("github-token", &["secret_name = gh", "p_", &"FAKE0".repeat(8)]);
+}
+
+/// Repeats a pattern of hexadecimal digits up to the given length.
+fn hex(length: usize) -> String {
+    "fake0123456789ab".replace('k', "c").chars().cycle().take(length).collect()
+}
+
+fn upper(length: usize) -> String {
+    "FAKE234567".chars().cycle().take(length).collect()
+}
+
+fn mixed(length: usize) -> String {
+    "q7Zp2LxV9mKc4RtB8wNd1YhS6gJf3XaE5uQoHiTkMyUbCsDrGvPeWzAnFjOl".chars().cycle().take(length).collect()
+}
+
+/// The first part of each token is split, so that no token appears in the source.
+fn service_samples() -> Vec<(&'static str, Vec<String>)> {
+    let sample = |parts: &[&str]| parts.iter().map(|part| (*part).to_owned()).collect::<Vec<_>>();
+    vec![
+        ("putty-private-key", sample(&["PuTTY-User-", "Key-File-3: ", "ssh-ed25519"])),
+        ("ssh2-private-key", sample(&["---- BEGIN SSH2 ", "ENCRYPTED PRIVATE KEY ----"])),
+        ("age-secret-key", sample(&["AGE-SECRET", "-KEY-1", &"QPZRY".repeat(12)[..58]])),
+        ("jwk-private-key", sample(&["{\"kty\": \"EC\", \"d\"", ": \"", &mixed(43), "\"}"])),
+        ("aws-bedrock-key", sample(&["AB", "SK", &mixed(110)])),
+        ("azure-client-secret", sample(&["\"abc8", "Q~", &mixed(34), "\""])),
+        ("azure-storage-key", sample(&["AccountName=x;Account", "Key=", &mixed(86), "=="])),
+        ("azure-sas-signature", sample(&["https://x.example/?se=1&s", "ig=", &mixed(43), "%3D"])),
+        ("google-oauth-secret", sample(&["GOC", "SPX-", &mixed(28)])),
+        ("google-oauth-token", sample(&["ya", "29.", &mixed(40)])),
+        ("digitalocean-token", sample(&["dop", "_v1_", &hex(64)])),
+        ("heroku-api-key", sample(&["HRKU", "-AA", &mixed(58)])),
+        ("cloudflare-origin-key", sample(&["v1", ".0-", &hex(24), "-", &hex(146)])),
+        ("fly-token", sample(&["fo", "1_", &mixed(43)])),
+        ("netlify-token", sample(&["nf", "p_", &mixed(36)])),
+        ("vault-token", sample(&["hv", "s.", &mixed(24)])),
+        ("terraform-cloud-token", sample(&[&mixed(14), ".atlas", "v1.", &mixed(60)])),
+        ("pulumi-token", sample(&["pu", "l-", &hex(40)])),
+        ("doppler-token", sample(&["dp.", "pt.", &mixed(43)])),
+        ("onepassword-token", sample(&["ops_", "eyJ", &mixed(250)])),
+        ("databricks-token", sample(&["da", "pi", &hex(32)])),
+        ("supabase-key", sample(&["sb_", "secret_", &mixed(24)])),
+        ("planetscale-token", sample(&["pscale", "_tkn_", &mixed(43)])),
+        ("stripe-webhook-secret", sample(&["wh", "sec_", &mixed(32)])),
+        ("square-token", sample(&["sq0", "atp-", &mixed(22)])),
+        ("braintree-token", sample(&["access_token", "$sandbox$", &hex(16), "$", &hex(32)])),
+        ("shopify-token", sample(&["shp", "at_", &hex(32)])),
+        ("flutterwave-key", sample(&["FLW", "SECK-", &hex(32), "-X"])),
+        ("slack-app-token", sample(&["xa", "pp-1-A0FAKE-123-", &hex(64)])),
+        ("discord-bot-token", sample(&["M", &mixed(23), ".", "Gfake0", ".", &mixed(38)])),
+        ("discord-webhook", sample(&["discord.com/api", "/webhooks/", "123456789012345678/", &mixed(68)])),
+        (
+            "teams-webhook",
+            sample(&[
+                "x.webhook.office.com",
+                "/webhookb2/",
+                &format!("{0}@{0}/IncomingWebhook/{1}/{0}", hex(36), hex(32)),
+            ]),
+        ),
+        ("sendgrid-key", sample(&["S", "G.", &mixed(22), ".", &mixed(43)])),
+        ("mailgun-key", sample(&["ke", "y-", &hex(32)])),
+        ("mailchimp-key", sample(&[&hex(32), "-us", "12"])),
+        ("brevo-key", sample(&["xkey", "sib-", &hex(64), "-", &mixed(16)])),
+        ("resend-key", sample(&["r", "e_", &mixed(8), "_", &mixed(24)])),
+        ("pypi-token", sample(&["pypi-", "AgEIcHlwaS5vcmc", &mixed(60)])),
+        ("rubygems-key", sample(&["ruby", "gems_", &hex(48)])),
+        ("crates-io-token", sample(&["ci", "o", &mixed(32)])),
+        ("nuget-key", sample(&["oy", "2", &hex(43)])),
+        ("clojars-token", sample(&["CLO", "JARS_", &hex(60)])),
+        ("docker-token", sample(&["dckr", "_pat_", &mixed(27)])),
+        ("artifactory-key", sample(&["AK", "Cp", &mixed(69)])),
+        ("gitlab-other-token", sample(&["gl", "rt-", &mixed(20)])),
+        ("atlassian-token", sample(&["ATA", "TT3", &mixed(180)])),
+        ("linear-key", sample(&["lin", "_api_", &mixed(40)])),
+        ("notion-token", sample(&["nt", "n_", &mixed(46)])),
+        ("figma-token", sample(&["fi", "gd_", &mixed(40)])),
+        ("airtable-token", sample(&["pa", "t", &mixed(14), ".", &hex(64)])),
+        ("postman-key", sample(&["PM", "AK-", &hex(24), "-", &hex(34)])),
+        ("sentry-token", sample(&["snt", "ryu_", &hex(64)])),
+        ("grafana-token", sample(&["gl", "sa_", &mixed(32), "_", &hex(8)])),
+        ("new-relic-key", sample(&["NR", "AK-", &upper(27)])),
+        ("dynatrace-token", sample(&["dt0", "c01.", &upper(24), ".", &upper(64)])),
+        ("hugging-face-token", sample(&["h", "f_", &mixed(34)])),
+        ("replicate-token", sample(&["r", "8_", &mixed(37)])),
+        ("groq-key", sample(&["gs", "k_", &mixed(52)])),
+        ("openrouter-key", sample(&["sk-", "or-v1-", &hex(64)])),
+        ("perplexity-key", sample(&["pp", "lx-", &mixed(48)])),
+        ("url-parameter", sample(&["https://x.example/?a=1&", "api_key=", "notreal123X", "&b=2"])),
+    ]
+}
+
+#[test]
+fn every_service_rule_recognizes_its_format() {
+    let samples = service_samples();
+    for definition in services::SERVICES {
+        let sample = samples.iter().find(|(id, _)| *id == definition.id);
+        let (_, parts) = sample.unwrap_or_else(|| panic!("no sample for {}", definition.id));
+        let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+        assert_rule(definition.id, &parts);
+        // Also inside other text, and on a later line of a file.
+        assert_rule(definition.id, &["first\n\t\"", &parts.concat(), "\" # note"]);
+    }
+}
+
+#[test]
+fn text_that_resembles_a_service_format_is_not_reported() {
+    for text in [
+        "discord.com/api/webhooks/123/short".to_owned(),
+        "MyLongClassNameForTesting.method.anotherLongMethodNameInTheClass".to_owned(),
+        format!("cio{}", "a".repeat(32)),
+        format!("oy2{}", hex(60)),
+        format!("monkey-{}", hex(32)),
+        "https://x.example/?token=${API_TOKEN_1}&a=1".to_owned(),
+        "https://x.example/?token=your-token-here".to_owned(),
+        "\"kty\": \"EC\", \"d\": \"short\"".to_owned(),
+    ] {
+        assert_clean(&text);
+    }
+}
+
+#[test]
+fn recognizes_values_passed_after_a_secret_name() {
+    let fake = "notreal123X";
+    for (start, end) in [
+        ("setenv(\"PASSWORD\", \"", "\", 1);"),
+        ("os.Setenv(\"DB_PASSWORD\", \"", "\")"),
+        ("System.setProperty(\"db.password\", \"", "\");"),
+        ("command.env(\"DB_PASS\", \"", "\")"),
+        ("map.insert( 'api_key' , '", "' )"),
+        ("headers.set(\"X-Api-Key\", \"", "\")"),
+        ("map.insert(\"token\", String::from(\"", "\"))"),
+        ("putenv(\"DB_PASSWORD=", "\")"),
+    ] {
+        assert_rule("named-argument", &[start, fake, end]);
+    }
+    for text in [
+        "setenv(\"PASSWORD\", password1, 1)",
+        "getenv(\"TOKEN\", \"\")",
+        "setenv(\"PASSWORD\", \"${DB_PASSWORD_1}\")",
+        "add(\"password\", \"your-password\")",
+        "add(\"token_type\", \"access-token-2\")",
+        "add(\"user\", \"number-1234\")",
+        "add(\"password\", lookup(\"db-password-1\"))",
+        "add(\"password\", \"Enter password 1 here\")",
+    ] {
+        assert_clean(text);
+    }
+}
+
+#[test]
+fn recognizes_converted_literals() {
+    let fake = "notreal123X";
+    for (start, end) in [
+        ("let password = String::from(\"", "\");"),
+        ("let password: Option<String> = Some(\"", "\".into());"),
+        ("let api_key = Some(String::from(\"", "\"));"),
+        ("password := []byte(\"", "\")"),
+        ("String password = new String(\"", "\");"),
+        ("secret_key: SecretString::from(\"", "\"),"),
+        ("client_secret = Buffer.from('", "')"),
+    ] {
+        assert_rule("converted-assignment", &[start, fake, end]);
+    }
+    for text in [
+        "let password = String::from(\"your-password\");",
+        "let password = read(\"db-password-1\");",
+        "let token = input(\"Token-2:\")",
+        "token_name = String::from(\"access-token-2\")",
+        "let password = String::from(password1);",
+        "password := []byte(\"${DB_PASSWORD_1}\")",
+    ] {
+        assert_clean(text);
+    }
 }

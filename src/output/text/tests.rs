@@ -8,7 +8,10 @@ fn written(commit: Option<&str>) -> String {
         path: "a\n\x1b[2Jb".to_owned(),
         line: 3,
         rule: "jwt".to_owned(),
+        severity: Severity::Medium,
+        checksum: Checksum::Unknown,
         secret: Secret::new(b"eyJhbGciOiJub25lIn0.fake", b""),
+        covered: vec![],
     };
     let mut report = Report::new(1);
     report.findings.push(finding);

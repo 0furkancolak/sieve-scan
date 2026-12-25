@@ -15,6 +15,7 @@ use crate::content::{self, Content};
 use crate::detector::Finding;
 use crate::error::ScanError;
 use crate::report::Report;
+use crate::secret::Secret;
 use fingerprint::{Fingerprint, Salt, fingerprints};
 
 #[cfg(test)]
@@ -45,18 +46,22 @@ pub fn apply(path: &Path, report: &mut Report) -> Result<(), ScanError> {
     let places: HashSet<(&str, &str)> =
         baseline.entries.iter().map(|entry| (entry.path.as_str(), entry.rule.as_str())).collect();
     // The hash is slow on purpose, so only findings that could match are hashed.
-    let candidates: Vec<&Finding> = report
-        .findings
-        .iter()
-        .filter(|finding| places.contains(&(escaped(&finding.path).as_str(), finding.rule.as_str())))
-        .collect();
-    let known = fingerprints(&baseline.salt, candidates.iter().map(|finding| &finding.secret))?;
-    let total = report.findings.len();
-    report.findings.retain(|finding| {
-        let fingerprint = known.get(&finding.secret);
-        !fingerprint
-            .is_some_and(|fingerprint| baseline.entries.contains(&entry(finding, fingerprint.clone())))
+    let candidates = report.findings.iter().flat_map(|finding| {
+        let path = escaped(&finding.path);
+        let is_listed = |rule: &str| places.contains(&(path.as_str(), rule));
+        names(finding).filter(|(rule, _)| is_listed(rule)).map(|(_, secret)| secret).collect::<Vec<_>>()
     });
+    let known = fingerprints(&baseline.salt, candidates)?;
+    let is_accepted = |finding: &Finding| {
+        names(finding).any(|(rule, secret)| {
+            let fingerprint = known.get(secret);
+            fingerprint.is_some_and(|fingerprint| {
+                baseline.entries.contains(&entry(&finding.path, rule, fingerprint.clone()))
+            })
+        })
+    };
+    let total = report.findings.len();
+    report.findings.retain(|finding| !is_accepted(finding));
     report.accepted = total - report.findings.len();
     Ok(())
 }
@@ -72,12 +77,21 @@ pub fn write(path: &Path, report: &mut Report) -> Result<(), ScanError> {
     Ok(())
 }
 
-fn entries(findings: &[Finding], known: &HashMap<crate::secret::Secret, Fingerprint>) -> HashSet<Entry> {
-    findings.iter().filter_map(|finding| Some(entry(finding, known.get(&finding.secret)?.clone()))).collect()
+fn entries(findings: &[Finding], known: &HashMap<Secret, Fingerprint>) -> HashSet<Entry> {
+    findings
+        .iter()
+        .filter_map(|finding| Some(entry(&finding.path, &finding.rule, known.get(&finding.secret)?.clone())))
+        .collect()
 }
 
-fn entry(finding: &Finding, fingerprint: Fingerprint) -> Entry {
-    Entry { path: escaped(&finding.path), rule: finding.rule.clone(), fingerprint }
+fn entry(path: &str, rule: &str, fingerprint: Fingerprint) -> Entry {
+    Entry { path: escaped(path), rule: rule.to_owned(), fingerprint }
+}
+
+/// The rule and value of a finding, then what earlier versions may have called it.
+fn names(finding: &Finding) -> impl Iterator<Item = (&str, &Secret)> {
+    let covered = finding.covered.iter().map(|covered| (covered.rule.as_str(), &covered.secret));
+    std::iter::once((finding.rule.as_str(), &finding.secret)).chain(covered)
 }
 
 /// Keeping the salt keeps unchanged lines unchanged, which makes updates readable.

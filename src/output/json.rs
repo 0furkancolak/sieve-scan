@@ -2,6 +2,7 @@ use std::io::{self, Write};
 
 use crate::detector::Finding;
 use crate::report::Report;
+use crate::rules::Checksum;
 
 #[cfg(test)]
 mod tests;
@@ -22,11 +23,17 @@ pub fn write(report: &Report, out: &mut impl Write) -> io::Result<()> {
 
 fn finding(finding: &Finding) -> String {
     let commit = finding.commit.as_deref().map_or("null".to_owned(), string);
+    let checksum = match finding.checksum {
+        Checksum::Unknown => "null",
+        Checksum::Valid => "\"valid\"",
+        Checksum::Mismatch => "\"mismatch\"",
+    };
     format!(
-        "{{\"commit\": {commit}, \"path\": {}, \"line\": {}, \"rule\": {}, \"masked\": {}}}",
+        "{{\"commit\": {commit}, \"path\": {}, \"line\": {}, \"rule\": {}, \"severity\": {}, \"checksum\": {checksum}, \"masked\": {}}}",
         string(&finding.path),
         finding.line,
         string(&finding.rule),
+        string(finding.severity.name()),
         string(&finding.secret.masked()),
     )
 }

@@ -17,6 +17,7 @@ fn scans_current_directory_by_default() {
         source: Source::Path { path: PathBuf::from("."), selection: Selection::AllFiles },
         baseline: BaselineUse::None,
         format: Format::Text,
+        fail_on: Severity::Low,
         max_bytes: DEFAULT_MAX_BYTES,
         timeout: DEFAULT_TIMEOUT,
     };

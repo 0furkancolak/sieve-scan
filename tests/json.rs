@@ -20,6 +20,8 @@ fn describes_findings_without_the_secret() {
             "path": "a \"b\"\n\u{1b}ş.txt",
             "line": 2,
             "rule": "github-token",
+            "severity": "critical",
+            "checksum": null,
             "masked": "ghp_****",
         }],
         "accepted": 0,

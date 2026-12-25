@@ -1,5 +1,6 @@
 mod baseline;
 mod cli;
+mod commands;
 mod content;
 mod detector;
 mod directory;
@@ -14,6 +15,7 @@ mod rules;
 mod scan;
 mod secret;
 mod settings;
+mod severity;
 mod single;
 mod staged;
 
@@ -26,6 +28,9 @@ fn main() -> ExitCode {
     let result = match cli::parse(std::env::args_os().skip(1)) {
         Ok(Command::Help) => output::write_text(cli::HELP).map(|()| ExitCode::SUCCESS),
         Ok(Command::Version) => output::write_text(cli::VERSION).map(|()| ExitCode::SUCCESS),
+        Ok(Command::Helper(command)) => {
+            commands::run(&command).and_then(|text| output::write_text(&text)).map(|()| ExitCode::SUCCESS)
+        }
         Ok(Command::Scan(options)) => scan(&options),
         Err(error) => Err(error),
     };
@@ -44,5 +49,5 @@ fn scan(options: &Options) -> Result<ExitCode, ScanError> {
         BaselineUse::Write(path) => baseline::write(path, &mut report)?,
     }
     output::write_report(&report, options.format)?;
-    Ok(ExitCode::from(report.exit_code()))
+    Ok(ExitCode::from(report.exit_code(options.fail_on)))
 }

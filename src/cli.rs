@@ -1,72 +1,49 @@
-use std::ffi::OsString;
-use std::path::PathBuf;
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::commands::Shell;
 use crate::content::DEFAULT_MAX_BYTES;
 use crate::error::ScanError;
 use crate::output::Format;
+use crate::severity::Severity;
+
+mod help;
 
 #[cfg(test)]
 mod tests;
+
+pub use help::{HELP, VERSION};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_TIMEOUT_SECONDS: u64 = 3600;
 const LARGEST_MAX_BYTES: u64 = 1024 * 1024 * 1024;
 
-pub const VERSION: &str = concat!("sieve-scan ", env!("CARGO_PKG_VERSION"), "\n");
-
-pub const HELP: &str = "\
-Finds keys and passwords in files and prints them masked.
-
-Usage:
-  sieve-scan [PATH]    scan a directory or a single file (default: .)
-  sieve-scan -         scan standard input
-  sieve-scan --staged  scan the content staged in git
-  sieve-scan --history [--since COMMIT]
-                       scan every version of every file in the git history
-
-Options:
-  --staged            read staged content from the git index, not the working tree
-  --since COMMIT      with --history, only commits after this one on the current branch
-  --respect-gitignore skip files that git ignores, unless they are tracked
-  --baseline FILE     do not report findings listed in this file
-  --write-baseline FILE
-                      accept all current findings and write them to this file
-  --format FORMAT     `text` (default) or `json`
-  --max-size SIZE     skip larger files; bytes or a number with K, M or G
-                      (default: 5M, max: 1G)
-  --timeout SECONDS   stop if git does not answer in time (default: 30, max: 3600)
-  -V, --version       show the version
-  -h, --help          show this help
-
-False alarms:
-  Add a `sieve-scan:allow` comment to the line, or list a path or rule in
-  .sieve-scan-allow. With --staged and --history this file is read from the git
-  index, so run `git add` after changing it.
-
-Settings in .sieve-scan-allow, one per line:
-  path <pattern>                    do not scan these files
-  rule <id>                         do not report this rule
-  define <id> <regular expression>  report matches, or group 1 if there is one
-
-Exit codes:
-  0  nothing found
-  1  at least one finding
-  2  the scan failed or could not read every file
-";
-
 #[derive(Debug, PartialEq)]
 pub enum Command {
     Help,
     Version,
+    Helper(HelperCommand),
     Scan(Options),
 }
+
+#[derive(Debug, PartialEq)]
+pub enum HelperCommand {
+    Rules,
+    Explain(String),
+    Init,
+    Hook,
+    Completions(Shell),
+}
+
+pub const HELPER_COMMANDS: &[&str] = &["rules", "explain", "init", "hook", "completions"];
 
 #[derive(Debug, PartialEq)]
 pub struct Options {
     pub source: Source,
     pub baseline: BaselineUse,
     pub format: Format,
+    pub fail_on: Severity,
     pub max_bytes: u64,
     pub timeout: Duration,
 }
@@ -102,11 +79,44 @@ struct Arguments {
     respect_gitignore: bool,
     baseline: BaselineUse,
     format: Option<Format>,
+    fail_on: Option<Severity>,
     max_bytes: Option<u64>,
     timeout: Option<Duration>,
 }
 
-pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Command, ScanError> {
+pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, ScanError> {
+    let args: Vec<OsString> = args.collect();
+    match args.split_first() {
+        Some((name, rest)) if HELPER_COMMANDS.iter().any(|command| name == command) => {
+            parse_helper(name, rest).map(Command::Helper)
+        }
+        _ => parse_scan(args.into_iter()),
+    }
+}
+
+fn parse_helper(name: &OsStr, arguments: &[OsString]) -> Result<HelperCommand, ScanError> {
+    let arguments: Vec<&str> =
+        arguments.iter().map(|argument| argument.to_str().unwrap_or_default()).collect();
+    match (name.to_str().unwrap_or_default(), arguments.as_slice()) {
+        // Before these commands existed, such a call scanned the directory. A script
+        // that relies on it must not pass without scanning anything.
+        (name, []) if Path::new(name).exists() => Err(ScanError::Usage(format!(
+            "{name:?} is a command and also a path here, use ./{name} to scan it"
+        ))),
+        ("rules", []) => Ok(HelperCommand::Rules),
+        ("init", []) => Ok(HelperCommand::Init),
+        ("hook", []) => Ok(HelperCommand::Hook),
+        ("explain", [id]) => Ok(HelperCommand::Explain((*id).to_owned())),
+        ("explain", _) => Err(usage("`explain` needs one rule, `rules` lists them")),
+        ("completions", ["bash"]) => Ok(HelperCommand::Completions(Shell::Bash)),
+        ("completions", ["zsh"]) => Ok(HelperCommand::Completions(Shell::Zsh)),
+        ("completions", ["fish"]) => Ok(HelperCommand::Completions(Shell::Fish)),
+        ("completions", _) => Err(usage("`completions` needs `bash`, `zsh` or `fish`")),
+        (name, _) => Err(ScanError::Usage(format!("{name:?} takes no arguments"))),
+    }
+}
+
+fn parse_scan(mut args: impl Iterator<Item = OsString>) -> Result<Command, ScanError> {
     let mut parsed = Arguments::default();
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -125,6 +135,7 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Command, ScanEr
                 parsed.baseline = BaselineUse::Write(path);
             }
             Some("--format") => parsed.format = Some(parse_format(args.next())?),
+            Some("--fail-on") => parsed.fail_on = Some(parse_severity(args.next())?),
             Some("--max-size") => parsed.max_bytes = Some(parse_size(args.next())?),
             Some("--timeout") => parsed.timeout = Some(parse_timeout(args.next())?),
             Some(option) if option.starts_with('-') && option != "-" => {
@@ -145,6 +156,7 @@ fn into_options(mut parsed: Arguments) -> Result<Options, ScanError> {
     Ok(Options {
         baseline: std::mem::take(&mut parsed.baseline),
         format: parsed.format.unwrap_or(Format::Text),
+        fail_on: parsed.fail_on.unwrap_or(Severity::Low),
         max_bytes: parsed.max_bytes.unwrap_or(DEFAULT_MAX_BYTES),
         timeout: parsed.timeout.unwrap_or(DEFAULT_TIMEOUT),
         source: select_source(parsed)?,
@@ -196,6 +208,12 @@ fn parse_format(value: Option<OsString>) -> Result<Format, ScanError> {
         Some("json") => Ok(Format::Json),
         _ => Err(usage("--format needs `text` or `json`")),
     }
+}
+
+fn parse_severity(value: Option<OsString>) -> Result<Severity, ScanError> {
+    value
+        .and_then(|value| Severity::parse(value.to_str()?))
+        .ok_or_else(|| usage("--fail-on needs `low`, `medium`, `high` or `critical`"))
 }
 
 fn parse_timeout(value: Option<OsString>) -> Result<Duration, ScanError> {

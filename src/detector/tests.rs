@@ -17,7 +17,10 @@ fn reports_line_rule_and_masked_value() {
         path: "file".to_owned(),
         line: 3,
         rule: "github-token".to_owned(),
+        severity: Severity::Critical,
+        checksum: Checksum::Unknown,
         secret: Secret::new(github_token().as_bytes(), b""),
+        covered: vec![],
     };
     assert_eq!(scan(content.as_bytes(), ""), [expected]);
 }

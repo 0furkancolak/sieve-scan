@@ -6,7 +6,7 @@ use crate::detector::Detector;
 use crate::error::ScanError;
 use crate::git::{self, BlobReader, ChangedFile, Changes, Record};
 use crate::report::Report;
-use crate::settings::{self, Settings};
+use crate::settings::Settings;
 
 pub fn scan(timeout: Duration, mut report: Report) -> Result<Report, ScanError> {
     // Otherwise each later command would fail in its own way outside a repository.
@@ -35,8 +35,5 @@ pub fn read_blob(blobs: &mut BlobReader, file: &ChangedFile, max_bytes: u64) -> 
 
 /// Read from the index too, so the result depends only on what will be committed.
 pub fn load_settings(blobs: &mut BlobReader) -> Result<Settings, ScanError> {
-    match blobs.read(&format!(":{}", settings::FILE_NAME), DEFAULT_MAX_BYTES)? {
-        None => Ok(Settings::default()),
-        Some(content) => Settings::from_content(content),
-    }
+    Settings::load_with(|name| blobs.read(&format!(":{name}"), DEFAULT_MAX_BYTES))
 }

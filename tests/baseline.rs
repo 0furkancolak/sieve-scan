@@ -124,3 +124,17 @@ fn works_with_staged_content_and_history() {
     workspace.scan(&["--staged"]).assert(FOUND, "a.txt:2: github-token ghp_****\n");
     workspace.scan(&["--staged", "--baseline", BASELINE]).assert(CLEAN, "");
 }
+
+/// Newer rules give some values a more specific name.
+#[test]
+fn a_baseline_that_uses_an_older_rule_name_still_works() {
+    let workspace = Workspace::new();
+    let key = ["SG", ".", &"FAKE-0123456".repeat(2)[..22], ".", &"FAKE-0123456".repeat(4)[..43]].concat();
+    workspace.write("project/a.txt", password(&key));
+    accept_current(&workspace);
+    let path = workspace.root.join(BASELINE);
+    let current = fs::read_to_string(&path).unwrap();
+    assert!(current.contains(" sendgrid-key "), "{current}");
+    fs::write(&path, current.replace(" sendgrid-key ", " quoted-assignment ")).unwrap();
+    check(&workspace).assert(CLEAN, "");
+}

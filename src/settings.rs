@@ -5,12 +5,14 @@ use crate::content::{self, Content, DEFAULT_MAX_BYTES};
 use crate::error::ScanError;
 use crate::glob::Glob;
 use crate::rules::{self, Rule};
+use crate::severity::Severity;
 
 #[cfg(test)]
 mod tests;
 
 pub const FILE_NAME: &str = ".sieve-scan-allow";
 const INLINE_MARKER: &[u8] = b"sieve-scan:allow";
+const EXPECTED: &str = "expected `path`, `rule`, `severity`, `define` or `include` and its value, see --help";
 const MAX_CUSTOM_RULES: usize = 100;
 const MAX_ID_LENGTH: usize = 64;
 
@@ -18,11 +20,21 @@ const MAX_ID_LENGTH: usize = 64;
 #[derive(Default)]
 pub struct Settings {
     allowed_paths: Vec<Glob>,
-    allowed_rules: Vec<AllowedRule>,
+    allowed_rules: Vec<RuleName>,
+    severities: Vec<(RuleName, Severity)>,
     custom_rules: Vec<Rule>,
+    /// Directories whose own settings file also counts, relative to this one.
+    included: Vec<Included>,
 }
 
-struct AllowedRule {
+struct Included {
+    directory: String,
+    line: usize,
+    settings: Settings,
+}
+
+/// Remembers the line, because names are checked after the whole file is read.
+struct RuleName {
     id: String,
     line: usize,
 }
@@ -30,32 +42,55 @@ struct AllowedRule {
 impl Settings {
     /// A missing file means default settings.
     pub fn load(directory: &Path) -> Result<Self, ScanError> {
-        match content::read_file(&directory.join(FILE_NAME), DEFAULT_MAX_BYTES) {
-            Ok(content) => Self::from_content(content),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(ScanError::io(format!("read {FILE_NAME}"), error)),
-        }
+        Self::load_with(|name| match content::read_file(&directory.join(name), DEFAULT_MAX_BYTES) {
+            Ok(content) => Ok(Some(content)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(ScanError::io(format!("read {name}"), error)),
+        })
     }
 
-    pub fn from_content(content: Content) -> Result<Self, ScanError> {
+    /// `read` returns the content of a file, or `None` if there is no such file.
+    pub fn load_with(
+        mut read: impl FnMut(&str) -> Result<Option<Content>, ScanError>,
+    ) -> Result<Self, ScanError> {
+        let Some(content) = read(FILE_NAME)? else {
+            return Ok(Self::default());
+        };
+        let mut settings = Self::parse_file(FILE_NAME, content)?;
+        for included in &mut settings.included {
+            let name = format!("{}/{FILE_NAME}", included.directory);
+            let missing = || ScanError::settings(FILE_NAME, included.line, format!("{name} does not exist"));
+            let content = read(&name)?.ok_or_else(missing)?;
+            included.settings = Self::parse_file(&name, content)?;
+            included.settings.check_included(&name)?;
+        }
+        settings.check_rule_names()?;
+        Ok(settings)
+    }
+
+    fn parse_file(name: &str, content: Content) -> Result<Self, ScanError> {
         match content {
-            Content::Text(bytes) => Self::parse(&bytes),
-            Content::Binary => Err(ScanError::SettingsFile("not a text file".to_owned())),
-            Content::TooLarge => Err(ScanError::SettingsFile("too large".to_owned())),
+            Content::Text(bytes) => Self::parse_lines(name, &bytes),
+            Content::Binary => Err(ScanError::settings_file(name, "not a text file")),
+            Content::TooLarge => Err(ScanError::settings_file(name, "too large")),
         }
     }
 
+    #[cfg(test)]
     pub fn parse(bytes: &[u8]) -> Result<Self, ScanError> {
+        Self::load_with(|name| Ok((name == FILE_NAME).then(|| Content::Text(bytes.to_vec()))))
+    }
+
+    fn parse_lines(name: &str, bytes: &[u8]) -> Result<Self, ScanError> {
         let text =
-            std::str::from_utf8(bytes).map_err(|_| ScanError::SettingsFile("not valid UTF-8".to_owned()))?;
+            std::str::from_utf8(bytes).map_err(|_| ScanError::settings_file(name, "not valid UTF-8"))?;
         let mut settings = Self::default();
         for (index, line) in text.lines().enumerate() {
             let line_number = index + 1;
             settings
                 .add_line(line.trim(), line_number)
-                .map_err(|reason| ScanError::Settings { line: line_number, reason })?;
+                .map_err(|reason| ScanError::settings(name, line_number, reason))?;
         }
-        settings.check_allowed_rules()?;
         Ok(settings)
     }
 
@@ -67,13 +102,13 @@ impl Settings {
         match (keyword, rest.trim_start()) {
             ("path", pattern) if !pattern.is_empty() => self.allow_path(pattern),
             ("rule", id) if !id.is_empty() => {
-                self.allowed_rules.push(AllowedRule { id: id.to_owned(), line: line_number });
+                self.allowed_rules.push(RuleName { id: id.to_owned(), line: line_number });
                 Ok(())
             }
+            ("include", directory) => self.include(directory, line_number),
+            ("severity", change) => self.change_severity(change, line_number),
             ("define", definition) => self.define_rule(definition),
-            _ => {
-                Err("expected `path <pattern>`, `rule <id>` or `define <id> <regular expression>`".to_owned())
-            }
+            _ => Err(EXPECTED.to_owned()),
         }
     }
 
@@ -86,6 +121,40 @@ impl Settings {
         Ok(())
     }
 
+    /// Named one by one on purpose. If every settings file below the root counted, the
+    /// code of a third party in the project could hide its own findings.
+    fn include(&mut self, directory: &str, line: usize) -> Result<(), String> {
+        let directory = directory.trim_end_matches('/');
+        let is_plain = |part: &str| !matches!(part, "" | "." | "..");
+        if !directory.split('/').all(is_plain) {
+            return Err("expected `include <directory>`, relative and without . or ..".to_owned());
+        }
+        self.included.push(Included { directory: directory.to_owned(), line, settings: Self::default() });
+        Ok(())
+    }
+
+    /// Settings of a subdirectory only affect that directory.
+    fn check_included(&self, name: &str) -> Result<(), ScanError> {
+        let has_more =
+            !self.custom_rules.is_empty() || !self.severities.is_empty() || !self.included.is_empty();
+        if has_more {
+            return Err(ScanError::settings_file(
+                name,
+                "an included file can only have `path` and `rule` lines",
+            ));
+        }
+        Ok(())
+    }
+
+    fn change_severity(&mut self, change: &str, line: usize) -> Result<(), String> {
+        let (id, severity) = change
+            .split_once(char::is_whitespace)
+            .and_then(|(id, name)| Some((id, Severity::parse(name.trim_start())?)))
+            .ok_or_else(|| "expected `severity <id> <low, medium, high or critical>`".to_owned())?;
+        self.severities.push((RuleName { id: id.to_owned(), line }, severity));
+        Ok(())
+    }
+
     fn define_rule(&mut self, definition: &str) -> Result<(), String> {
         let (id, pattern) = definition
             .split_once(char::is_whitespace)
@@ -93,7 +162,7 @@ impl Settings {
         if !is_valid_id(id) {
             return Err(format!("rule names use lower case letters, digits and `-`: {id:?}"));
         }
-        if self.is_known_rule(id) {
+        if rules::is_reserved(id) || self.custom_rules.iter().any(|rule| rule.id == id) {
             return Err(format!("the rule {id:?} already exists"));
         }
         if self.custom_rules.len() == MAX_CUSTOM_RULES {
@@ -103,15 +172,25 @@ impl Settings {
         Ok(())
     }
 
-    /// Runs last, because a rule can be allowed above the line that defines it.
-    fn check_allowed_rules(&self) -> Result<(), ScanError> {
-        match self.allowed_rules.iter().find(|rule| !self.is_known_rule(&rule.id)) {
-            None => Ok(()),
-            Some(rule) => {
-                let reason = format!("unknown rule {:?}, known: {}", rule.id, self.known_rules().join(", "));
-                Err(ScanError::Settings { line: rule.line, reason })
-            }
-        }
+    /// Runs last, because a rule can be named above the line that defines it.
+    fn check_rule_names(&self) -> Result<(), ScanError> {
+        let named = self.allowed_rules.iter().chain(self.severities.iter().map(|(rule, _)| rule));
+        self.check_known(FILE_NAME, named)?;
+        self.included.iter().try_for_each(|included| {
+            let name = format!("{}/{FILE_NAME}", included.directory);
+            self.check_known(&name, included.settings.allowed_rules.iter())
+        })
+    }
+
+    fn check_known<'a>(
+        &self,
+        file: &str,
+        mut named: impl Iterator<Item = &'a RuleName>,
+    ) -> Result<(), ScanError> {
+        named.find(|rule| !self.is_known_rule(&rule.id)).map_or(Ok(()), |rule| {
+            let reason = format!("unknown rule {:?}, known: {}", rule.id, self.known_rules().join(", "));
+            Err(ScanError::settings(file, rule.line, reason))
+        })
     }
 
     fn is_known_rule(&self, id: &str) -> bool {
@@ -128,16 +207,36 @@ impl Settings {
         std::mem::take(&mut self.custom_rules)
     }
 
+    pub fn custom_rules(&self) -> &[Rule] {
+        &self.custom_rules
+    }
+
     pub fn allows_file(&self, path: &str) -> bool {
         self.allowed_paths.iter().any(|glob| glob.matches_file(path))
+            || self.included_for(path).any(|(settings, rest)| settings.allows_file(rest))
     }
 
     pub fn allows_directory(&self, path: &str) -> bool {
         self.allowed_paths.iter().any(|glob| glob.covers_directory(path))
+            || self.included_for(path).any(|(settings, rest)| settings.allows_directory(rest))
     }
 
-    pub fn allows_rule(&self, id: &str) -> bool {
+    pub fn allows_rule(&self, id: &str, path: &str) -> bool {
         self.allowed_rules.iter().any(|allowed| allowed.id == id)
+            || self.included_for(path).any(|(settings, rest)| settings.allows_rule(id, rest))
+    }
+
+    /// Included settings that cover the path, with the path as they see it.
+    fn included_for<'a>(&'a self, path: &'a str) -> impl Iterator<Item = (&'a Self, &'a str)> {
+        self.included.iter().filter_map(move |included| {
+            let rest = path.strip_prefix(included.directory.as_str())?.strip_prefix('/')?;
+            Some((&included.settings, rest))
+        })
+    }
+
+    /// The last line about a rule wins.
+    pub fn severity_of(&self, id: &str) -> Option<Severity> {
+        self.severities.iter().rev().find(|(rule, _)| rule.id == id).map(|(_, severity)| *severity)
     }
 }
 
