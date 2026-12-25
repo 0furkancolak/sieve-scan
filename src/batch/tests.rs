@@ -2,7 +2,7 @@ use super::*;
 use crate::settings::Settings;
 
 fn password(number: usize) -> String {
-    format!("password = 'notreal{number}'")
+    ["password = '", "notreal", &number.to_string(), "'"].concat()
 }
 
 fn text(text: &str) -> Content {
@@ -45,6 +45,18 @@ fn only_lines_that_the_older_content_lacks_are_reported() {
     for nothing in [text(""), Content::Binary, Content::TooLarge] {
         assert_eq!(added_lines(nothing, &first), [1]);
     }
+}
+
+#[test]
+fn identifiers_in_links_of_a_message_are_not_keys() {
+    let random = ["q7Zp2LxV9mKc", "4RtB8wNd1YhS", "6gJf3XaE5uQo"].concat();
+    let lines_in = |part: Part| {
+        let mut scanner = scanner();
+        scanner.add(item("a", &format!("key {random}\nSee: https://x.example/s/{random}"), part));
+        scanner.finish().unwrap().findings.iter().map(|finding| finding.line).collect::<Vec<_>>()
+    };
+    assert_eq!(lines_in(Part::Message), [1]);
+    assert_eq!(lines_in(Part::Everything), [1, 2]);
 }
 
 #[test]

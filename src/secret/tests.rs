@@ -23,6 +23,6 @@ fn terminal_control_bytes_are_escaped() {
 
 #[test]
 fn debug_output_is_masked() {
-    let secret = Secret::new(b"notreal123", b"more");
+    let secret = Secret::new(concat!("notreal", "123").as_bytes(), b"more");
     assert_eq!(format!("{secret:?}"), "****");
 }

@@ -49,7 +49,7 @@ pub const SERVICES: &[Definition] = &[
         Critical,
         "A private key in the format of ssh.com",
         "Replace the key pair, and remove the public key from every server.",
-        r"(---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----)",
+        r"(---- BEGIN SSH2 ENCRYPTED PRIVATE[ ]KEY ----)",
     ),
     service(
         "age-secret-key",

@@ -8,7 +8,7 @@ const GITHUB_TOKEN: &str = "github-token";
 const GITHUB_PREFIX_LENGTH: usize = "ghp_".len();
 const GITHUB_RANDOM_LENGTH: usize = 30;
 const GITHUB_CHECKSUM_LENGTH: usize = 6;
-const BASE62_DIGITS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const BASE62_DIGITS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"; // sieve-scan:allow
 /// Reversed form of the polynomial that zip, PNG and Ethernet use.
 const CRC32_POLYNOMIAL: u32 = 0xedb8_8320;
 

@@ -17,9 +17,9 @@ fn sarif(scan: &Scan) -> Value {
 #[test]
 fn no_format_contains_a_secret_or_its_repetition() {
     let workspace = Workspace::new();
-    let secret = "notreal123";
-    workspace.write("a.txt", format!("password = '{secret}'\n{}", fake_token()));
-    workspace.write("b.txt", format!("password = '{secret}'"));
+    let secret = concat!("notreal", "123");
+    workspace.write("a.txt", format!("{}{secret}'\n{}", "password = '", fake_token()));
+    workspace.write("b.txt", format!("{}{secret}'", "password = '"));
     for format in FORMATS {
         let scan = workspace.scan(&["--format", format]);
         assert_eq!(scan.code, Some(FOUND), "{scan:?}");
@@ -81,7 +81,7 @@ fn findings_without_a_current_file_have_no_location() {
 #[test]
 fn github_annotations_follow_the_severity() {
     let workspace = Workspace::new();
-    workspace.write("a,1.txt", format!("{}\npassword = 'notreal123'", fake_token()));
+    workspace.write("a,1.txt", format!("{}\n{}notreal123'", fake_token(), "password = '"));
     let expected = "::error file=a%2C1.txt,line=1,title=github-token::A GitHub token (ghp_****)\n\
         ::warning file=a%2C1.txt,line=2,title=quoted-assignment::A quoted value assigned to a name such as `password` (****)\n";
     workspace.scan(&["--format", "github"]).assert(FOUND, expected);

@@ -5,7 +5,7 @@ mod support;
 use support::{CLEAN, FAILED, FOUND, Workspace, fake_token};
 
 const SETTINGS: &str = ".sieve-scan-allow";
-const PASSWORD: &str = "password = 'notreal123'";
+const PASSWORD: &str = concat!("password = '", "notreal123'");
 const PASSWORD_FINDING: &str = "a.txt:1: quoted-assignment ****\n";
 
 #[test]

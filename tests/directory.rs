@@ -186,7 +186,7 @@ fn a_full_disk_is_still_an_error() {
 fn a_repeated_value_is_pointed_out_without_showing_it() {
     let workspace = Workspace::new();
     for name in ["a.txt", "b.txt", "c.txt"] {
-        workspace.write(name, "password = 'notreal123'");
+        workspace.write(name, ["password = '", "notreal123'"].concat());
     }
     let scan = workspace.scan(&[]);
     assert!(scan.stderr.contains("same value in 3 places, 3 files: a.txt:1, b.txt:1, c.txt:1\n"), "{scan:?}");

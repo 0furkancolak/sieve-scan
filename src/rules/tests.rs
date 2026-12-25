@@ -362,7 +362,14 @@ fn upper(length: usize) -> String {
 }
 
 fn mixed(length: usize) -> String {
-    "q7Zp2LxV9mKc4RtB8wNd1YhS6gJf3XaE5uQoHiTkMyUbCsDrGvPeWzAnFjOl".chars().cycle().take(length).collect()
+    ["q7Zp2LxV9mKc4RtB8wNd1YhS", "6gJf3XaE5uQoHiTkMyUb", "CsDrGvPeWzAnFjOl"]
+        .concat()
+        .chars()
+        .collect::<Vec<_>>()
+        .into_iter()
+        .cycle()
+        .take(length)
+        .collect()
 }
 
 /// The first part of each token is split, so that no token appears in the source.

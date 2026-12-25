@@ -8,6 +8,7 @@ use crate::error::ScanError;
 use crate::parallel;
 use crate::progress::Progress;
 use crate::report::Report;
+use crate::rules;
 use crate::secret::Secret;
 
 #[cfg(test)]
@@ -16,6 +17,7 @@ mod tests;
 /// Bounds the memory in use together with the size limit of a single file.
 const MAX_BATCH_BYTES: usize = 16 * 1024 * 1024;
 const MAX_BATCH_ITEMS: usize = 512;
+const LINK_MARK: &[u8] = b"://";
 
 pub struct Item {
     pub commit: Option<String>,
@@ -112,12 +114,23 @@ fn scan_item(item: &Item, detector: &Detector, limits: Limits) -> Report {
                 older.lacks(line, &finding.secret)
             });
         }
-        Part::Message => report.scanned = 0,
+        Part::Message => {
+            report.scanned = 0;
+            let lines = lines(&item.content);
+            report.findings.retain(|finding| {
+                finding.rule != rules::HIGH_ENTROPY || !has_link(lines.get(finding.line - 1).copied())
+            });
+        }
     }
     for finding in &mut report.findings {
         finding.commit.clone_from(&item.commit);
     }
     report
+}
+
+/// Messages often link to pages whose address contains a random identifier.
+fn has_link(line: Option<&[u8]>) -> bool {
+    line.is_some_and(|line| line.windows(LINK_MARK.len()).any(|window| window == LINK_MARK))
 }
 
 struct Older<'a> {

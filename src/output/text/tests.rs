@@ -10,7 +10,7 @@ fn written(commit: Option<&str>) -> String {
         rule: "jwt".to_owned(),
         severity: Severity::Medium,
         checksum: Checksum::Unknown,
-        secret: Secret::new(b"eyJhbGciOiJub25lIn0.fake", b""),
+        secret: Secret::new(concat!("eyJhbG", "ciOiJub25lIn0.fake").as_bytes(), b""),
         covered: vec![],
     };
     let mut report = Report::new(1);

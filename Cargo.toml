@@ -3,7 +3,7 @@ name = "sieve-scan"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Finds keys and passwords in a directory or in the files staged in git"
+description = "Finds keys and passwords in files and in the git history"
 
 [dependencies]
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }

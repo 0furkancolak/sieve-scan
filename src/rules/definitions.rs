@@ -1,7 +1,7 @@
 //! The rules that existed when projects could first define their own. A project
 //! cannot reuse these names.
 
-use super::{Definition, Evidence, Origin, PRIVATE_KEY};
+use super::{Definition, Evidence, HIGH_ENTROPY, Origin, PRIVATE_KEY};
 use crate::severity::Severity;
 
 /// Token prefixes may follow `_`, which `\b` alone does not accept as a boundary.
@@ -248,7 +248,7 @@ pub const GENERIC: &[Definition] = &[
         ),
     },
     Definition {
-        id: "high-entropy",
+        id: HIGH_ENTROPY,
         severity: Severity::Low,
         title: "Text that looks randomly generated. It is often a key, but may be a harmless identifier",
         revoke: "Find out what the value is. If it gives access to something, replace it there.",

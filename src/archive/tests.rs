@@ -7,7 +7,7 @@ use super::*;
 use crate::content::{Archives, Limits};
 use crate::settings::Settings;
 
-const PASSWORD: &[u8] = b"password = 'notreal123'";
+const PASSWORD: &[u8] = concat!("password = '", "notreal123'").as_bytes();
 
 fn gzip(content: &[u8]) -> Vec<u8> {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());

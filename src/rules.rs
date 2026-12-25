@@ -22,6 +22,7 @@ use evidence::{Candidate, Evidence};
 mod tests;
 
 pub const PRIVATE_KEY: &str = "private-key";
+pub const HIGH_ENTROPY: &str = "high-entropy";
 /// Compiled size, so that a pattern in a repository cannot exhaust the memory.
 const MAX_CUSTOM_RULE_BYTES: usize = 1024 * 1024;
 
