@@ -58,4 +58,24 @@ pub const FUNCTIONS: &[Definition] = &[
             r##"{1,2})?(?:[bfru]{1,2}#{0,3})?["'`]|=)([^\s"'`]{8,})["'`]"##,
         ),
     },
+    Definition {
+        id: "secret-setter",
+        severity: Severity::Medium,
+        title: "A password or key passed to a function named after it, as in `set_password(\"...\")`",
+        revoke: REVOKE,
+        origin: Origin::Later,
+        evidence: Evidence::Received,
+        pattern: concat!(
+            // A plain `pass` is left out, because test tools use it for messages.
+            r"(?i)\b\w*(?:",
+            keyword!(),
+            r"|",
+            abbreviated_password!(),
+            r")\s*\(\s*",
+            conversion!(),
+            r##"{0,2}(?:[bfru]{1,2}#{0,3})?["'`]([^\s"'`]{8,})["'`]#{0,3}[\s)]*"##,
+            // With a second text, the first one is usually an account or a service.
+            r#"(?:\)|,(?:\s*[^\s"'`]|[ \t]*(?:[\r\n]|$)))"#,
+        ),
+    },
 ];

@@ -16,6 +16,13 @@ const MIN_HASH_LENGTH: usize = 32;
 /// Endings of names whose value says something about a secret without being one.
 const DESCRIPTIVE_ENDINGS: &[&str] = &["count", "length", "limit", "name", "size", "tokenizer", "type"];
 
+/// In the name of a function: its argument is a name, a path or source text, and the
+/// secret is at most the result.
+const LOOKUP_WORDS: &[&str] = &[
+    "create", "delete", "describe", "expect", "fetch", "find", "from", "get", "has", "is", "list", "load",
+    "lookup", "next", "parse", "peek", "query", "raw", "read", "remove", "request", "resolve", "retrieve",
+];
+
 const FORMATTED_PREFIXES: &[&[u8]] = &[b"f", b"fr", b"rf"];
 
 /// What a value must show, beyond matching the pattern, to be reported.
@@ -29,6 +36,8 @@ pub enum Evidence {
     Literal,
     /// Also not under a name such as `token_count`, which only describes a secret.
     Assigned,
+    /// Also not given to a function such as `get_password`, which takes a name.
+    Received,
     /// Also not a type or a path in source code, such as `base64::Encoded`.
     AssignedBare,
     /// Looks randomly generated.
@@ -56,6 +65,11 @@ impl Candidate<'_> {
         describes_secret(&self.line[self.start..self.secret.start])
     }
 
+    fn is_lookup(&self) -> bool {
+        words(name_in(&self.line[self.start..self.secret.start]))
+            .any(|word| LOOKUP_WORDS.iter().any(|lookup| word.eq_ignore_ascii_case(lookup.as_bytes())))
+    }
+
     fn is_type_name(&self) -> bool {
         is_type_name(self.value(), &self.line[self.secret.end..])
     }
@@ -68,6 +82,9 @@ impl Evidence {
             Self::NotReference => !is_reference(candidate.value(), Quoting::Other),
             Self::Literal => candidate.is_literal(),
             Self::Assigned => candidate.is_literal() && !candidate.has_descriptive_name(),
+            Self::Received => {
+                candidate.is_literal() && !candidate.has_descriptive_name() && !candidate.is_lookup()
+            }
             Self::AssignedBare => {
                 candidate.is_literal() && !candidate.has_descriptive_name() && !candidate.is_type_name()
             }
@@ -79,12 +96,31 @@ impl Evidence {
 /// `text` starts with a name, possibly after the `<` of an XML element or the
 /// bracket and quote of a function argument.
 fn describes_secret(text: &[u8]) -> bool {
+    let name = name_in(text).to_ascii_lowercase();
+    DESCRIPTIVE_ENDINGS.iter().any(|ending| name.ends_with(ending.as_bytes()))
+}
+
+/// The first name in the text.
+fn name_in(text: &[u8]) -> &[u8] {
     let is_part_of_name = |byte: &u8| is_name_byte(*byte) || *byte == b'-';
     let start = text.iter().position(is_part_of_name).unwrap_or(text.len());
     let text = &text[start..];
     let end = text.iter().position(|byte| !is_part_of_name(byte)).unwrap_or(text.len());
-    let name = text[..end].to_ascii_lowercase();
-    DESCRIPTIVE_ENDINGS.iter().any(|ending| name.ends_with(ending.as_bytes()))
+    &text[..end]
+}
+
+/// Splits `get_password`, `getPassword` and `HTTPGetPassword` into words.
+fn words(name: &[u8]) -> impl Iterator<Item = &[u8]> {
+    name.split(|&byte| byte == b'_' || byte == b'-').flat_map(|part| {
+        let starts = (1..part.len()).filter(|&index| starts_word(part, index));
+        let ends = starts.clone().chain([part.len()]);
+        [0].into_iter().chain(starts).zip(ends).map(|(start, end)| &part[start..end])
+    })
+}
+
+fn starts_word(part: &[u8], index: usize) -> bool {
+    let next_is_lower = part.get(index + 1).is_some_and(u8::is_ascii_lowercase);
+    part[index].is_ascii_uppercase() && (!part[index - 1].is_ascii_uppercase() || next_is_lower)
 }
 
 #[derive(Clone, Copy, PartialEq)]

@@ -17,7 +17,7 @@ Kodda şifre ve anahtar arar (küçük gitleaks).
 - The size limit can be changed, UTF-16 files with a byte order mark are read, and ignoring files listed in `.gitignore` is optional.
 - Users can add their own rules, a name and a regular expression, in the settings file.
 - Rules cover the documented formats of common cloud, payment, messaging, package registry and database services, and check a documented checksum. A wrong checksum lowers the severity but does not hide the finding.
-- Values passed to a function after a secret name, or converted from a literal, are found without more false alarms.
+- Values passed to a function after a secret name, passed first to a function named after a secret, or converted from a literal, are found without more false alarms.
 - `rules` lists the rules. `explain` says what a rule finds and what to do after a leak.
 - Every finding has a severity. `--fail-on` sets the least severity that gives exit code 1.
 - SARIF, GitHub annotation and self-contained HTML output, all masked.

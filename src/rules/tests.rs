@@ -530,3 +530,45 @@ fn recognizes_converted_literals() {
         assert_clean(text);
     }
 }
+
+#[test]
+fn recognizes_values_passed_to_a_function_named_after_a_secret() {
+    let fake = "notreal123X";
+    for (start, end) in [
+        ("user.set_password(\"", "\")"),
+        ("Client::new().with_api_key(\"", "\")"),
+        ("options.setClientSecret('", "');"),
+        ("builder.password(\"", "\")"),
+        ("Password(\"", "\")"),
+        ("config.set_db_pass( \"", "\" )"),
+        ("check_password(\"", "\", user.hash)"),
+        ("hash_password(b\"", "\")"),
+        (".password(String::from(\"", "\"))"),
+        ("set_password(\"", "\","),
+    ] {
+        assert_rule("secret-setter", &[start, fake, end]);
+    }
+}
+
+#[test]
+fn functions_that_take_a_name_or_a_message_do_not_receive_a_secret() {
+    for text in [
+        "get_password(\"db-main-1\")",
+        "vault.readSecret(\"kv/app-1\")",
+        "client.tryGetAccessToken(\"service-1\")",
+        "HTTPGetToken(\"service-1\")",
+        "create_secret(\"db-main-1\")",
+        "rawToken(\"0e+12456789\")",
+        "t.pass(\"tests/run-1/*.rs\")",
+        "bypass(\"section-1234\")",
+        "user.set_password(\"your-password\")",
+        "user.set_password(\"${DB_PASSWORD_1}\")",
+        "user.set_password(password1)",
+        "user.set_password(\"prefix-1\" + suffix)",
+        "set_password_length(\"at-least-12\")",
+        // The first of several texts is usually an account or a service.
+        "keyring.set_password(\"service-1\", \"user\", password)",
+    ] {
+        assert_clean(text);
+    }
+}

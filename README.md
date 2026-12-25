@@ -241,6 +241,7 @@ Ad küçük harf, rakam ve `-` içerebilir. Her satır ayrı tarandığı için 
 | `unquoted-assignment` | `.env` ve YAML'daki gibi tırnaksız değerler |
 | `converted-assignment` | `String::from("...")`, `[]byte("...")` gibi, dönüştürülüp atanan değerler |
 | `named-argument` | `setenv("PASSWORD", "...")` gibi, adından sonra işleve verilen değerler |
+| `secret-setter` | `set_password("...")`, `.password("...")` gibi, adı gizli bir adla biten işleve verilen değerler |
 | `high-entropy` | Adı ne olursa olsun rastgele görünen 32 ile 200 karakter arası metin |
 
 `high-entropy`, bayt başına Shannon entropisi en az 4,5 bit olan ve küçük harf, büyük harf ve rakamı birlikte
@@ -291,9 +292,12 @@ biter.
   bakar. `DB_PASS` ve `dbPass` biçimleri tanınır. Yalın `KEY` tanınmaz, çünkü sıradan eşlemelerde de çok geçer.
 - Adı `count`, `length`, `limit`, `name`, `size`, `tokenizer` veya `type` ile biten değerler (`token_count`,
   `secretName`) atama kurallarında bildirilmez, çünkü bir şifreyi değil onun özelliğini anlatır.
-- Bir işleve verilen değer, işlev yalnızca dönüştürüyorsa (`String::from`, `Some`, `[]byte` gibi bilinen adlar) ya da
-  hemen önünde tırnak içinde adı varsa bildirilir. `connect("sunucu", "sifre1")` gibi adsız değerler bildirilmez, çünkü
-  şifre oldukları anlaşılmaz. Go'da tür olarak yalnızca `string` tanınır.
+- İşleve verilen bir değer şu durumlarda bildirilir: işlev yalnızca dönüştürüyorsa (`String::from`, `Some`, `[]byte`
+  gibi bilinen adlar), değerin hemen önünde tırnak içinde gizli bir ad varsa ya da işlevin adı gizli bir adla
+  bitiyorsa. `connect("sunucu", "sifre1")` gibi adsız değerler bildirilmez. Go'da tür olarak yalnızca `string` tanınır.
+- Adında `get`, `read`, `find`, `load`, `create` gibi bir sözcük olan işlevler (`get_password("db-1")`) atlanır, çünkü
+  bir ad ya da yol alırlar. `set_password("servis", "ad", sifre)` gibi ilkinden sonra yine metin alan çağrılar da
+  atlanır. `check_password("...")` ve `hash_password("...")` bildirilir.
 - Python'da `f"..."` içinde `{` geçen değerler çalışma anında oluştuğu için bildirilmez.
 - Tırnaksız bir bağlantı dizgisinde `;` ile biten şifre bildirilmez, çünkü sıradan kod satırlarına benzer.
 - Tırnaksız `pass: değer` bildirilmez, çünkü test çıktılarındaki `PASS: test_adı` satırlarına benzer.
