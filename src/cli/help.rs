@@ -33,7 +33,8 @@ Options:
   --reason TEXT       with --write-baseline, why the new entries are accepted
   --until DATE        with --write-baseline, the last day on which the new entries
                       are accepted, such as 2027-01-31
-  --format FORMAT     `text` (default) or `json`
+  --format FORMAT     `text` (default), `json`, `sarif`, `html` or `github`, which
+                      shows findings as annotations in GitHub Actions
   --fail-on SEVERITY  exit with 0 if every finding is below `low` (default), `medium`,
                       `high` or `critical`
   --max-size SIZE     skip larger files; bytes or a number with K, M or G

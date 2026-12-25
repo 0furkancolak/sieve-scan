@@ -22,7 +22,7 @@ pub fn write_findings(report: &Report, out: &mut impl Write) -> io::Result<()> {
     out.flush()
 }
 
-fn place(finding: &Finding) -> String {
+pub fn place(finding: &Finding) -> String {
     let commit = finding.commit.as_deref().unwrap_or_default();
     let commit = commit.get(..SHORT_COMMIT_LENGTH).unwrap_or(commit);
     let separator = if commit.is_empty() { "" } else { ":" };
@@ -82,7 +82,7 @@ fn write_groups(findings: &[Finding], out: &mut impl Write) -> io::Result<()> {
     Ok(())
 }
 
-fn severity_counts(findings: &[Finding]) -> String {
+pub fn severity_counts(findings: &[Finding]) -> String {
     let count = |severity| findings.iter().filter(|finding| finding.severity == severity).count();
     let counts = Severity::ALL.map(|severity| (count(severity), severity));
     let present: Vec<String> = counts

@@ -41,7 +41,7 @@ const OPTIONS: &[CommandOption] = &[
     option("--write-baseline", Value::File, "accept all current findings"),
     option("--reason", Value::Any, "why new baseline entries are accepted"),
     option("--until", Value::Any, "last day of new baseline entries"),
-    option("--format", Value::OneOf("text json"), "output format"),
+    option("--format", Value::OneOf("text json sarif github html"), "output format"),
     option("--fail-on", Value::OneOf("low medium high critical"), "least severity that fails the scan"),
     option("--max-size", Value::Any, "skip larger files"),
     option("--timeout", Value::Any, "seconds to wait for git"),

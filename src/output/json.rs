@@ -60,14 +60,14 @@ fn strings(values: &[String]) -> String {
     array(&values)
 }
 
-fn array(items: &[String]) -> String {
+pub fn array(items: &[String]) -> String {
     if items.is_empty() {
         return "[]".to_owned();
     }
     format!("[\n    {}\n  ]", items.join(",\n    "))
 }
 
-fn string(text: &str) -> String {
+pub fn string(text: &str) -> String {
     let mut quoted = String::with_capacity(text.len() + 2);
     quoted.push('"');
     for character in text.chars() {

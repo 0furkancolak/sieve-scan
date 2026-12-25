@@ -276,7 +276,10 @@ fn parse_format(value: Option<OsString>) -> Result<Format, ScanError> {
     match value.as_deref().and_then(|value| value.to_str()) {
         Some("text") => Ok(Format::Text),
         Some("json") => Ok(Format::Json),
-        _ => Err(usage("--format needs `text` or `json`")),
+        Some("sarif") => Ok(Format::Sarif),
+        Some("github") => Ok(Format::Github),
+        Some("html") => Ok(Format::Html),
+        _ => Err(usage("--format needs `text`, `json`, `sarif`, `github` or `html`")),
     }
 }
 

@@ -12,7 +12,7 @@ use crate::settings::Settings;
 #[cfg(test)]
 mod tests;
 
-const STDIN_NAME: &str = "<stdin>";
+pub const STDIN_NAME: &str = "<stdin>";
 
 pub fn scan_file(path: &Path, mut report: Report) -> Result<Report, ScanError> {
     let detector = current_directory_detector()?;
