@@ -45,6 +45,23 @@ fn a_single_file_uses_the_settings_of_the_current_directory() {
     workspace.scan(&["src/a.txt"]).assert(CLEAN, "");
 }
 
+/// On macOS `/tmp` and `$TMPDIR` are symlinks, so editors pass such paths.
+#[test]
+fn an_absolute_path_through_a_symlink_uses_the_same_settings() {
+    let workspace = Workspace::new();
+    workspace.write("project/src/a.txt", fake_token());
+    symlink("project", workspace.root.join("alias")).unwrap();
+    let path = workspace.root.join("alias/src/a.txt");
+    let scan = |settings: &str| {
+        workspace.write("project/.sieve-scan-allow", settings);
+        let mut scanner = workspace.scanner();
+        scanner.current_dir(workspace.root.join("project")).arg(&path);
+        Scan::from(scanner.output().unwrap())
+    };
+    scan("path src/\n").assert(CLEAN, "");
+    scan("").assert(FOUND, "src/a.txt:1: github-token ghp_****\n");
+}
+
 #[test]
 fn a_requested_input_that_is_too_large_is_not_reported_as_clean() {
     let workspace = Workspace::new();

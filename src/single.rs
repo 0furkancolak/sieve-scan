@@ -42,8 +42,23 @@ fn current_directory_detector() -> Result<Detector, ScanError> {
 /// file there names paths. Editors usually pass absolute paths.
 fn project_name(path: &Path) -> String {
     let current = std::env::current_dir().unwrap_or_default();
-    let relative = path.strip_prefix(&current).unwrap_or(path);
-    without_dots(relative).to_string_lossy().into_owned()
+    if let Ok(relative) = path.strip_prefix(&current) {
+        return name_of(relative);
+    }
+    // The same directory can have another name: `/tmp` is a symlink on macOS, and
+    // letter case does not matter there.
+    let resolved = resolve_directory(path).filter(|_| path.is_absolute());
+    let relative = resolved.as_deref().and_then(|path| path.strip_prefix(&current).ok());
+    name_of(relative.unwrap_or(path))
+}
+
+/// Keeps the last part, which can itself be a symlink that the settings name.
+fn resolve_directory(path: &Path) -> Option<PathBuf> {
+    Some(path.parent()?.canonicalize().ok()?.join(path.file_name()?))
+}
+
+fn name_of(path: &Path) -> String {
+    without_dots(path).to_string_lossy().into_owned()
 }
 
 fn without_dots(path: &Path) -> PathBuf {
