@@ -58,7 +58,7 @@ impl History {
         if self.scanner.allows_file(&file.path) || !self.scanned.insert(file.object.as_str().into()) {
             return Ok(());
         }
-        let content = read_blob(&mut self.blobs, &file, self.scanner.max_bytes())?;
+        let content = read_blob(&mut self.blobs, &file, self.scanner.limits())?;
         self.add(commit, file.path, content, Part::Everything);
         Ok(())
     }

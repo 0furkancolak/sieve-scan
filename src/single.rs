@@ -20,7 +20,7 @@ pub fn scan_file(path: &Path, mut report: Report) -> Result<Report, ScanError> {
     if detector.allows_file(&name) {
         return Ok(report);
     }
-    let content = content::read_file(path, report.max_bytes)
+    let content = content::read_file(path, report.limits)
         .map_err(|error| ScanError::io(format!("read {}", path.display()), error))?;
     report.add_requested(&name, &content, &detector);
     Ok(report)
@@ -28,7 +28,7 @@ pub fn scan_file(path: &Path, mut report: Report) -> Result<Report, ScanError> {
 
 pub fn scan_stdin(mut report: Report) -> Result<Report, ScanError> {
     let detector = current_directory_detector()?;
-    let content = content::read(&mut io::stdin().lock(), report.max_bytes)
+    let content = content::read(&mut io::stdin().lock(), report.limits)
         .map_err(|error| ScanError::io("read standard input", error))?;
     report.add_requested(STDIN_NAME, &content, &detector);
     Ok(report)

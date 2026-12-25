@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::baseline::Note;
 use crate::commands::Shell;
-use crate::content::DEFAULT_MAX_BYTES;
+use crate::content::{Archives, DEFAULT_MAX_BYTES};
 use crate::date::Date;
 use crate::error::ScanError;
 use crate::output::Format;
@@ -48,6 +48,7 @@ pub struct Options {
     pub format: Format,
     pub fail_on: Severity,
     pub max_bytes: u64,
+    pub archives: Archives,
     pub timeout: Duration,
 }
 
@@ -108,6 +109,7 @@ struct Arguments {
     format: Option<Format>,
     fail_on: Option<Severity>,
     max_bytes: Option<u64>,
+    archives: bool,
     timeout: Option<Duration>,
 }
 
@@ -168,6 +170,7 @@ fn parse_scan(mut args: impl Iterator<Item = OsString>) -> Result<Command, ScanE
             Some("--format") => parsed.format = Some(parse_format(args.next())?),
             Some("--fail-on") => parsed.fail_on = Some(parse_severity(args.next())?),
             Some("--max-size") => parsed.max_bytes = Some(parse_size(args.next())?),
+            Some("--archives") => parsed.archives = true,
             Some("--timeout") => parsed.timeout = Some(parse_timeout(args.next())?),
             Some(option) if option.starts_with('-') && option != "-" => {
                 return Err(ScanError::Usage(format!("unknown option {option:?}")));
@@ -189,6 +192,7 @@ fn into_options(mut parsed: Arguments) -> Result<Options, ScanError> {
         format: parsed.format.unwrap_or(Format::Text),
         fail_on: parsed.fail_on.unwrap_or(Severity::Low),
         max_bytes: parsed.max_bytes.unwrap_or(DEFAULT_MAX_BYTES),
+        archives: if parsed.archives { Archives::Open } else { Archives::Skip },
         timeout: parsed.timeout.unwrap_or(DEFAULT_TIMEOUT),
         source: select_source(parsed)?,
     })

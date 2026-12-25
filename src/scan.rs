@@ -1,10 +1,11 @@
 use crate::cli::{Options, Selection, Source};
+use crate::content::Limits;
 use crate::error::ScanError;
 use crate::report::Report;
 use crate::{directory, history, single, staged};
 
 pub fn run(options: &Options) -> Result<Report, ScanError> {
-    let report = Report::new(options.max_bytes);
+    let report = Report::new(Limits { max_bytes: options.max_bytes, archives: options.archives });
     match &options.source {
         Source::Path { path, selection: Selection::NotIgnored } => {
             directory::scan_not_ignored(path, options.timeout, report)

@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use crate::content::Content;
+use crate::content::{Content, Limits};
 use crate::detector::{Detector, Finding};
 use crate::error::ScanError;
 use crate::parallel;
@@ -57,8 +57,8 @@ impl BatchScanner {
         self.detector.allows_file(path)
     }
 
-    pub fn max_bytes(&self) -> u64 {
-        self.report.max_bytes
+    pub fn limits(&self) -> Limits {
+        self.report.limits
     }
 
     pub fn add(&mut self, item: Item) {
@@ -80,9 +80,9 @@ impl BatchScanner {
     fn scan_waiting(&mut self) {
         let items = std::mem::take(&mut self.waiting);
         self.waiting_bytes = 0;
-        let max_bytes = self.report.max_bytes;
+        let limits = self.report.limits;
         let parts = parallel::map(&items, |item| {
-            let part = scan_item(item, &self.detector, max_bytes);
+            let part = scan_item(item, &self.detector, limits);
             self.progress.advance();
             part
         });
@@ -99,16 +99,16 @@ fn key(finding: &Finding) -> (String, String, Secret) {
     (finding.path.clone(), finding.rule.clone(), finding.secret.clone())
 }
 
-fn scan_item(item: &Item, detector: &Detector, max_bytes: u64) -> Report {
-    let mut report = Report::new(max_bytes);
+fn scan_item(item: &Item, detector: &Detector, limits: Limits) -> Report {
+    let mut report = Report::new(limits);
     report.add_content(&item.path, &item.content, detector);
     match &item.part {
         Part::Everything => {}
         Part::AddedTo(older) => {
-            let older = Older::new(older, &item.path, detector, max_bytes);
+            let older = Older::new(older, &item.path, detector, limits);
             let lines = lines(&item.content);
             report.findings.retain(|finding| {
-                let line = lines.get(finding.line - 1).copied().unwrap_or_default();
+                let line = lines.get(finding.line - 1).copied();
                 older.lacks(line, &finding.secret)
             });
         }
@@ -126,8 +126,8 @@ struct Older<'a> {
 }
 
 impl<'a> Older<'a> {
-    fn new(content: &'a Content, path: &str, detector: &Detector, max_bytes: u64) -> Self {
-        let mut report = Report::new(max_bytes);
+    fn new(content: &'a Content, path: &str, detector: &Detector, limits: Limits) -> Self {
+        let mut report = Report::new(limits);
         report.add_content(path, content, detector);
         Self {
             lines: lines(content).into_iter().collect(),
@@ -137,14 +137,15 @@ impl<'a> Older<'a> {
 
     /// The line decides, as in a diff. The secret matters as well, because replacing
     /// a private key does not change the header line where it is reported.
-    fn lacks(&self, line: &[u8], secret: &Secret) -> bool {
-        !self.lines.contains(line) || !self.secrets.contains(secret)
+    /// Files in an archive have no line to compare, so only the secret counts there.
+    fn lacks(&self, line: Option<&[u8]>, secret: &Secret) -> bool {
+        line.is_some_and(|line| !self.lines.contains(line)) || !self.secrets.contains(secret)
     }
 }
 
 fn lines(content: &Content) -> Vec<&[u8]> {
     match content {
         Content::Text(text) => text.split(|&byte| byte == b'\n').collect(),
-        Content::Binary | Content::TooLarge => Vec::new(),
+        _ => Vec::new(),
     }
 }

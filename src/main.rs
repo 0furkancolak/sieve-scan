@@ -1,3 +1,4 @@
+mod archive;
 mod baseline;
 mod batch;
 mod cli;

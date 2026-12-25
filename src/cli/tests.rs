@@ -19,6 +19,7 @@ fn scans_current_directory_by_default() {
         format: Format::Text,
         fail_on: Severity::Low,
         max_bytes: DEFAULT_MAX_BYTES,
+        archives: Archives::Skip,
         timeout: DEFAULT_TIMEOUT,
     };
     assert_eq!(options(&[]), expected);

@@ -151,7 +151,7 @@ fn read(path: &Path) -> Result<Baseline, ScanError> {
     let content = content::read_file(path, MAX_BASELINE_BYTES);
     match content.map_err(|error| file_error("read", path, error))? {
         Content::Text(bytes) => std::str::from_utf8(&bytes).ok().and_then(parse),
-        Content::Binary | Content::TooLarge => None,
+        _ => None,
     }
     .ok_or_else(|| ScanError::Baseline(format!("{} is not a complete baseline file", path.display())))
 }

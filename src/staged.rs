@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use crate::batch::{BatchScanner, Item, Part};
 use crate::cli::Lines;
-use crate::content::{Content, DEFAULT_MAX_BYTES};
+use crate::content::{Content, DEFAULT_MAX_BYTES, Limits};
 use crate::detector::Detector;
 use crate::error::ScanError;
 use crate::git::{self, BlobReader, ChangedFile, Changes, Record};
@@ -44,10 +44,10 @@ fn scan_changes(
         if scanner.allows_file(&file.path) {
             continue;
         }
-        let content = read_blob(&mut blobs, &file, scanner.max_bytes())?;
+        let content = read_blob(&mut blobs, &file, scanner.limits())?;
         let part = match lines {
             Lines::All => Part::Everything,
-            Lines::Added => Part::AddedTo(read_previous(&mut blobs, &file, scanner.max_bytes())?),
+            Lines::Added => Part::AddedTo(read_previous(&mut blobs, &file, scanner.limits())?),
         };
         scanner.add(Item { commit: None, path: file.path, content, part });
     }
@@ -57,17 +57,17 @@ fn scan_changes(
 }
 
 /// A new file has no older content.
-fn read_previous(blobs: &mut BlobReader, file: &ChangedFile, max_bytes: u64) -> Result<Content, ScanError> {
+fn read_previous(blobs: &mut BlobReader, file: &ChangedFile, limits: Limits) -> Result<Content, ScanError> {
     let nothing = Content::Text(Vec::new());
     match &file.previous {
-        Some(object) => Ok(blobs.read(object, max_bytes)?.unwrap_or(nothing)),
+        Some(object) => Ok(blobs.read(object, limits)?.unwrap_or(nothing)),
         None => Ok(nothing),
     }
 }
 
-pub fn read_blob(blobs: &mut BlobReader, file: &ChangedFile, max_bytes: u64) -> Result<Content, ScanError> {
+pub fn read_blob(blobs: &mut BlobReader, file: &ChangedFile, limits: Limits) -> Result<Content, ScanError> {
     let missing = || ScanError::Git(format!("the content of {} is missing", file.path));
-    blobs.read(&file.object, max_bytes)?.ok_or_else(missing)
+    blobs.read(&file.object, limits)?.ok_or_else(missing)
 }
 
 /// Read from the index too, so the result depends only on what will be committed.

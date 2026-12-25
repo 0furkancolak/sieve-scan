@@ -39,6 +39,7 @@ Options:
                       `high` or `critical`
   --max-size SIZE     skip larger files; bytes or a number with K, M or G
                       (default: 5M, max: 1G)
+  --archives          also scan the files inside zip, tar and gzip files
   --timeout SECONDS   stop if git does not answer in time (default: 30, max: 3600)
   -V, --version       show the version
   -h, --help          show this help

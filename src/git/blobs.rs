@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use super::process::{GitProcess, git, receive};
 use super::unexpected_answer;
-use crate::content::{self, Content};
+use crate::content::{self, Content, Limits};
 use crate::error::ScanError;
 
 #[cfg(test)]
@@ -16,7 +16,7 @@ const MAX_HEADER_BYTES: u64 = 4096;
 
 struct Request {
     object: String,
-    max_bytes: u64,
+    limits: Limits,
 }
 
 type Answer = io::Result<Option<Content>>;
@@ -43,9 +43,9 @@ impl BlobReader {
     }
 
     /// Returns `None` if the index or the object database has no such object.
-    pub fn read(&mut self, object: &str, max_bytes: u64) -> Result<Option<Content>, ScanError> {
+    pub fn read(&mut self, object: &str, limits: impl Into<Limits>) -> Result<Option<Content>, ScanError> {
         // If the thread is gone, `receive` reports it.
-        let _ = self.requests.send(Request { object: object.to_owned(), max_bytes });
+        let _ = self.requests.send(Request { object: object.to_owned(), limits: limits.into() });
         receive(&self.answers, self.timeout)?.map_err(describe_failure)
     }
 
@@ -72,10 +72,10 @@ fn serve(
     requests: &Receiver<Request>,
     answers: &Sender<Answer>,
 ) {
-    for Request { object, max_bytes } in requests {
+    for Request { object, limits } in requests {
         let answer = writeln!(stdin, "{object}")
             .and_then(|()| stdin.flush())
-            .and_then(|()| read_answer(&mut stdout, max_bytes));
+            .and_then(|()| read_answer(&mut stdout, limits));
         let failed = answer.is_err();
         if answers.send(answer).is_err() || failed {
             return;
@@ -84,7 +84,7 @@ fn serve(
 }
 
 /// An answer is `<id> <kind> <size>\n<content>\n` or `<name> missing\n`.
-fn read_answer(stdout: &mut impl BufRead, max_bytes: u64) -> Answer {
+fn read_answer(stdout: &mut impl BufRead, limits: impl Into<Limits>) -> Answer {
     let mut header = String::new();
     stdout.by_ref().take(MAX_HEADER_BYTES).read_line(&mut header)?;
     if header.is_empty() {
@@ -95,7 +95,7 @@ fn read_answer(stdout: &mut impl BufRead, max_bytes: u64) -> Answer {
         return Ok(None);
     }
     let size = size_in(header).ok_or_else(unexpected_answer)?;
-    let content = read_content(stdout, size, max_bytes)?;
+    let content = read_content(stdout, size, limits.into())?;
     expect_newline(stdout)?;
     Ok(Some(content))
 }
@@ -105,9 +105,9 @@ fn size_in(header: &str) -> Option<u64> {
     size.parse().ok()
 }
 
-fn read_content(stdout: &mut impl BufRead, size: u64, max_bytes: u64) -> io::Result<Content> {
+fn read_content(stdout: &mut impl BufRead, size: u64, limits: Limits) -> io::Result<Content> {
     let mut blob = stdout.take(size);
-    let content = content::read(&mut blob, max_bytes)?;
+    let content = content::read(&mut blob, limits)?;
     // The rest of a large blob must be consumed to reach the next answer.
     io::copy(&mut blob, &mut io::sink())?;
     if blob.limit() > 0 {

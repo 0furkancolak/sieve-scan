@@ -44,6 +44,7 @@ const OPTIONS: &[CommandOption] = &[
     option("--format", Value::OneOf("text json sarif github html"), "output format"),
     option("--fail-on", Value::OneOf("low medium high critical"), "least severity that fails the scan"),
     option("--max-size", Value::Any, "skip larger files"),
+    option("--archives", Value::None, "also scan inside zip, tar and gzip files"),
     option("--timeout", Value::Any, "seconds to wait for git"),
     option("--version", Value::None, "show the version"),
     option("--help", Value::None, "show the help"),

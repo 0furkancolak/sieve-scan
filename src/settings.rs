@@ -73,8 +73,8 @@ impl Settings {
     fn parse_file(name: &str, content: Content) -> Result<Self, ScanError> {
         match content {
             Content::Text(bytes) => Self::parse_lines(name, &bytes),
-            Content::Binary => Err(ScanError::settings_file(name, "not a text file")),
             Content::TooLarge => Err(ScanError::settings_file(name, "too large")),
+            _ => Err(ScanError::settings_file(name, "not a text file")),
         }
     }
 

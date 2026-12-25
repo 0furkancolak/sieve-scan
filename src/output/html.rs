@@ -26,7 +26,8 @@ h1 { font-size: 1.5rem; } h2 { font-size: 1.15rem; margin-top: 2rem; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: .4rem .75rem .4rem 0; border-bottom: 1px solid var(--line); }
-code { font: .9em ui-monospace, monospace; overflow-wrap: anywhere; }
+code { font: .9em ui-monospace, monospace; }
+.place { min-width: 14rem; overflow-wrap: anywhere; } .value { white-space: nowrap; }
 .critical, .high, .medium, .low { font-weight: 600; }
 .critical { color: var(--critical); } .high { color: var(--high); } .medium { color: var(--medium); } .low { color: var(--low); }
 </style>
@@ -74,7 +75,7 @@ fn write_findings(report: &Report, out: &mut impl Write) -> io::Result<()> {
         let group = group_numbers.get(&std::ptr::from_ref(finding));
         writeln!(
             out,
-            "<tr><td class=\"{severity}\">{severity}</td><td><code>{}</code></td><td><code>{}</code><br>{}</td><td><code>{}</code></td><td>{}</td></tr>",
+            "<tr><td class=\"{severity}\">{severity}</td><td class=\"place\"><code>{}</code></td><td><code>{}</code><br>{}</td><td class=\"value\"><code>{}</code></td><td>{}</td></tr>",
             escaped(&place(finding)),
             escaped(&finding.rule),
             escaped(description(&finding.rule)),

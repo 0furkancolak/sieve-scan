@@ -76,7 +76,7 @@ fn children(entry: &Entry, detector: &Detector) -> io::Result<Option<Vec<Entry>>
 fn scan_entries(entries: &[Entry], missing: Missing, detector: &Detector, mut report: Report) -> Report {
     let progress = Progress::new("files scanned", Some(entries.len()));
     let parts = parallel::map(entries, |entry| {
-        let mut part = Report::new(report.max_bytes);
+        let mut part = Report::new(report.limits);
         match scan_file(entry, detector, &mut part) {
             Err(error) if error.kind() == io::ErrorKind::NotFound && missing == Missing::Expected => {}
             Err(error) => part.add_unreadable(&entry.name, &error),
@@ -93,7 +93,7 @@ fn scan_file(entry: &Entry, detector: &Detector, report: &mut Report) -> io::Res
     // Symlinks are not followed and pipes are not opened: they could loop or block.
     // A directory here is another repository, whose files are its own business.
     if fs::symlink_metadata(&entry.path)?.is_file() && !detector.allows_file(&entry.name) {
-        let content = content::read_file(&entry.path, report.max_bytes)?;
+        let content = content::read_file(&entry.path, report.limits)?;
         report.add_content(&entry.name, &content, detector);
     }
     Ok(())

@@ -2,6 +2,8 @@ use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::Path;
 
+use crate::archive;
+
 #[cfg(test)]
 mod tests;
 
@@ -17,31 +19,58 @@ pub enum Content {
     Text(Vec<u8>),
     Binary,
     TooLarge,
+    /// Not opened yet.
+    Archive(Vec<u8>),
+    LargeArchive,
 }
 
 impl Content {
     /// Bytes held in memory.
     pub fn len(&self) -> usize {
         match self {
-            Self::Text(text) => text.len(),
-            Self::Binary | Self::TooLarge => 0,
+            Self::Text(bytes) | Self::Archive(bytes) => bytes.len(),
+            Self::Binary | Self::TooLarge | Self::LargeArchive => 0,
         }
     }
 }
 
+/// What is read of a file.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Limits {
+    pub max_bytes: u64,
+    pub archives: Archives,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Archives {
+    /// Treat them as any other binary file.
+    Skip,
+    Open,
+}
+
+impl From<u64> for Limits {
+    fn from(max_bytes: u64) -> Self {
+        Self { max_bytes, archives: Archives::Skip }
+    }
+}
+
 /// Opening a pipe would block forever, so anything but a regular file is refused.
-pub fn read_file(path: &Path, max_bytes: u64) -> io::Result<Content> {
+pub fn read_file(path: &Path, limits: impl Into<Limits>) -> io::Result<Content> {
     if !fs::metadata(path)?.is_file() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
     }
-    read(&mut File::open(path)?, max_bytes)
+    read(&mut File::open(path)?, limits)
 }
 
-/// Reads at most one byte past the limit. The size is judged by the bytes received,
+/// Reads little more than the limit. The size is judged by the bytes received,
 /// because a file can grow after its size is checked.
-pub fn read(source: &mut impl Read, max_bytes: u64) -> io::Result<Content> {
+pub fn read(source: &mut impl Read, limits: impl Into<Limits>) -> io::Result<Content> {
+    let Limits { max_bytes, archives } = limits.into();
     let mut bytes = Vec::new();
-    source.take(max_bytes + 1).read_to_end(&mut bytes)?;
+    source.by_ref().take((max_bytes + 1).max(archive::HEAD_BYTES)).read_to_end(&mut bytes)?;
+    if archives == Archives::Open && archive::is_archive(&bytes) {
+        return read_archive(bytes, source);
+    }
     let is_too_large = bytes.len() as u64 > max_bytes;
     let text = decode_utf16(&bytes).unwrap_or(bytes);
     Ok(if text.iter().take(BINARY_CHECK_BYTES).any(|&byte| byte == 0) {
@@ -51,6 +80,14 @@ pub fn read(source: &mut impl Read, max_bytes: u64) -> io::Result<Content> {
     } else {
         Content::Text(text)
     })
+}
+
+/// Archives have their own limit, because they are compressed and hold many files.
+fn read_archive(mut bytes: Vec<u8>, source: &mut impl Read) -> io::Result<Content> {
+    let left = (archive::MAX_ARCHIVE_BYTES + 1).saturating_sub(bytes.len() as u64);
+    source.take(left).read_to_end(&mut bytes)?;
+    let is_too_large = bytes.len() as u64 > archive::MAX_ARCHIVE_BYTES;
+    Ok(if is_too_large { Content::LargeArchive } else { Content::Archive(bytes) })
 }
 
 /// Returns `None` without a byte order mark. Broken characters are replaced.

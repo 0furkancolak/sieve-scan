@@ -34,7 +34,7 @@ pub fn write_summary(report: &Report, out: &mut impl Write) -> io::Result<()> {
         writeln!(out, "warning: {}", printable(warning))?;
     }
     for path in &report.too_large {
-        writeln!(out, "warning: skipped {}: larger than {} bytes", printable(path), report.max_bytes)?;
+        writeln!(out, "warning: skipped {}: larger than {} bytes", printable(path), report.limits.max_bytes)?;
     }
     for problem in &report.unreadable {
         writeln!(out, "error: could not read {}", printable(problem))?;

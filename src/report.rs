@@ -1,12 +1,14 @@
 use std::io;
 
-use crate::content::Content;
+use crate::archive;
+use crate::content::{Content, Limits};
 use crate::detector::{Detector, Finding};
 use crate::severity::Severity;
 
 #[cfg(test)]
 mod tests;
 
+const LARGE_ARCHIVE: &str = "archives larger than 64 MiB are not opened";
 const EXIT_CLEAN: u8 = 0;
 const EXIT_FOUND: u8 = 1;
 pub const EXIT_ERROR: u8 = 2;
@@ -21,11 +23,11 @@ pub struct Report {
     pub unreadable: Vec<String>,
     /// Reasons why the result may be incomplete.
     pub warnings: Vec<String>,
-    pub max_bytes: u64,
+    pub limits: Limits,
 }
 
 impl Report {
-    pub fn new(max_bytes: u64) -> Self {
+    pub fn new(limits: impl Into<Limits>) -> Self {
         Self {
             findings: Vec::new(),
             accepted: 0,
@@ -34,7 +36,7 @@ impl Report {
             too_large: Vec::new(),
             unreadable: Vec::new(),
             warnings: Vec::new(),
-            max_bytes,
+            limits: limits.into(),
         }
     }
 
@@ -46,15 +48,19 @@ impl Report {
                 self.scanned += 1;
                 self.findings.extend(detector.scan(path, text));
             }
+            Content::Archive(bytes) => archive::scan(path, bytes, detector, self),
+            Content::LargeArchive => self.warnings.push(format!("skipped {path}: {LARGE_ARCHIVE}")),
         }
     }
 
     /// For input named by the user, where skipping would hide that nothing was scanned.
     pub fn add_requested(&mut self, path: &str, content: &Content, detector: &Detector) {
-        if *content == Content::TooLarge {
-            self.unreadable.push(format!("{path}: larger than {} bytes", self.max_bytes));
-        } else {
-            self.add_content(path, content, detector);
+        match content {
+            Content::TooLarge => {
+                self.unreadable.push(format!("{path}: larger than {} bytes", self.limits.max_bytes));
+            }
+            Content::LargeArchive => self.unreadable.push(format!("{path}: {LARGE_ARCHIVE}")),
+            _ => self.add_content(path, content, detector),
         }
     }
 
