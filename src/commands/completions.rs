@@ -79,7 +79,7 @@ fn bash() -> String {
     }
     let names: Vec<&str> = OPTIONS.iter().map(|option| option.name).collect();
     format!(
-        r#"# Load with: source <(sieve-scan completions bash)
+        r#"# Load with: eval "$(sieve-scan completions bash)"
 _sieve_scan() {{
     local cur=${{COMP_WORDS[COMP_CWORD]}} prev=${{COMP_WORDS[COMP_CWORD-1]}}
     COMPREPLY=()

@@ -113,6 +113,18 @@ fn bash_completes_options_values_and_rules() {
     assert_eq!(complete("sieve-scan --baseline comp", 2), "completions.bash\n");
 }
 
+/// macOS ships bash 3.2, where `source <(...)` defines nothing.
+#[test]
+fn the_documented_line_loads_completions_in_the_system_bash() {
+    let workspace = Workspace::new();
+    let script = workspace.scan(&["completions", "bash"]).stdout;
+    let load = script.lines().next().unwrap().strip_prefix("# Load with: ").unwrap();
+    let load = load.replace("sieve-scan", env!("CARGO_BIN_EXE_sieve-scan"));
+    let test = format!("{load}; complete -p sieve-scan");
+    let output = Command::new("/bin/bash").args(["-c", &test]).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
 #[test]
 fn an_included_settings_file_covers_its_directory_in_every_mode() {
     let workspace = Workspace::repository();
