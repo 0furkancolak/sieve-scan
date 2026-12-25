@@ -1,12 +1,38 @@
+<p align="center"><img src="assets/logo/logo.svg" width="180" alt="Üstünde bir anahtar kalmış yuvarlak elek"></p>
+
 # sieve-scan
 
-Kodda unutulmuş şifre ve anahtarları arayan küçük bir komut satırı aracı (küçük bir gitleaks). Bir dizini, tek bir
-dosyayı, standart girdiyi, git'e eklenmiş (staged) dosyaları, bir dalın eklediği satırları ya da bütün git geçmişini
-tarar. Bulduğu değeri hiçbir zaman tam yazmaz ve hiçbir servise göndermez. Bir şey bulduğunda sıfırdan farklı kodla çıktığı için pre-commit kancası olarak kullanılabilir.
+[English](README.en.md)
+
+Kodda unutulmuş şifre ve anahtarları arayan küçük bir komut satırı aracı. Bir dizini, tek bir dosyayı, standart
+girdiyi, git'e eklenmiş (staged) dosyaları, bir dalın eklediği satırları ya da bütün git geçmişini tarar. Bulduğu
+değeri hiçbir zaman tam yazmaz ve hiçbir servise göndermez. Bir şey bulduğunda sıfırdan farklı kodla çıktığı için
+pre-commit kancası olarak kullanılabilir.
+
+## Kurulum
+
+git modları için `git` gerekir.
+
+**Paketten:** Yayımlanan sürümlerin paketleri
+[Releases](https://github.com/0furkancolak/sieve-scan/releases) sayfasındadır: macOS (Apple Silicon) için `.zip`, Linux
+(x86_64, glibc 2.35 ya da yenisi) için `.tar.gz`. `SHA256SUMS` dosyasıyla paketin bozulmadığı denetlenebilir.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzf sieve-scan-0.1.0-x86_64-unknown-linux-gnu.tar.gz
+install -D sieve-scan-0.1.0-x86_64-unknown-linux-gnu/sieve-scan ~/.local/bin/sieve-scan
+```
+
+macOS'ta `sha256sum` yerine `shasum -a 256` kullanılabilir. Paket Apple tarafından onaylanmamışsa macOS programı ilk
+açılışta engeller; System Settings → Privacy & Security altında izin verebilirsiniz.
+
+**Kaynaktan:** Rust 1.89 ya da yenisi gerekir. Repo dizininde şu komutu çalıştırabilirsiniz:
+
+```sh
+cargo install --locked --path .
+```
 
 ## Çalıştırma
-
-Rust ve `git` gerekir. Kurmak için `cargo install --locked --path .` komutunu kullanabilirsiniz.
 
 ```console
 $ sieve-scan proje
@@ -76,11 +102,12 @@ token'larının (`ghp_` gibi) sonundaki sağlama toplamı denetlenir. Toplam tut
 $ sieve-scan --history
 8f7f0a3c91de:src/config.rs:2: github-token ghp_****
 findings: 1, files scanned: 214, skipped: 3 binary, 0 too large, 0 unreadable
+severity: 1 critical
 ```
 
-Satır, commit'in ilk 12 karakteriyle başlar. İletideki bulgularda yol yerine `<commit message>` yazar. Aynı içerik bir kez taranır. Bir dosyada aynı kalan değer yalnızca ilk
-göründüğü commit için yazılır. Silinmiş olsa da geçmişte duran bir anahtar açığa çıkmış sayılmalı ve
-değiştirilmelidir.
+Satır, commit'in ilk 12 karakteriyle başlar. İletideki bulgularda yol yerine `<commit message>` yazar. Aynı
+içerik bir kez taranır. Bir dosyada aynı kalan değer yalnızca ilk göründüğü commit için yazılır. Silinmiş olsa da
+geçmişte duran bir anahtar açığa çıkmış sayılmalı ve değiştirilmelidir.
 
 ### Dal değişiklikleri
 
@@ -106,8 +133,8 @@ içeriğe bakar.
 ```
 
 `commit` yalnızca geçmiş taramasında doludur ve tam yazılır. `checksum` denetlenebilen token'larda `"valid"` ya da
-`"mismatch"` olur. `same_value`, birden çok yerde geçen her değerin yerlerini listeler; değerin kendisi yazılmaz. Tarama yapılamazsa standart çıktı boş kalır, hata standart
-hataya yazılır.
+`"mismatch"` olur. `same_value`, birden çok yerde geçen her değerin yerlerini listeler; değerin kendisi yazılmaz.
+Tarama yapılamazsa standart çıktı boş kalır, hata standart hataya yazılır.
 
 ### SARIF, GitHub ve HTML
 
@@ -153,7 +180,8 @@ risk yoktur. Kabul edilen şifreleri yine de değiştirmeniz önerilir.
 
 ### Pre-commit kancası
 
-Araç kancayı kendisi kurmaz, metnini `sieve-scan hook` ile yazar. Projenizde `.git/hooks/pre-commit` dosyasını şu içerikle oluşturabilirsiniz:
+Araç kancayı kendisi kurmaz, metnini `sieve-scan hook` ile yazar. Projenizde `.git/hooks/pre-commit`
+dosyasını şu içerikle oluşturabilirsiniz:
 
 ```sh
 #!/bin/sh
@@ -202,7 +230,8 @@ define acme-login login=(\S{12,})
 
 İfadede grup varsa gizli değer ilk gruptur, yoksa eşleşmenin tamamıdır. Bu kurallar hazır kurallardan önce çalışır.
 Ad küçük harf, rakam ve `-` içerebilir. Her satır ayrı tarandığı için ifade satır sonunu aşamaz. Sözdizimi Rust'ın
-[regex](https://docs.rs/regex/latest/regex/#syntax) kütüphanesininkidir. En çok 100 kural eklenebilir. Derecesi `high` olur, `severity` ile değiştirilebilir.
+[regex](https://docs.rs/regex/latest/regex/#syntax) kütüphanesininkidir. En çok 100 kural
+eklenebilir. Derecesi `high` olur, `severity` ile değiştirilebilir.
 
 ## Nasıl çalışır
 
@@ -252,7 +281,7 @@ biter.
 
 ## Sınırlar
 
-- Hizmet biçimleri belgelere ve bilinen örneklere göre yazıldı, uydurma değerlerle denendi. Gerçek anahtarlarla
+- Hizmet biçimleri belgelere, bilinen örneklere ve Gitleaks kurallarına göre yazıldı, uydurma değerlerle denendi. Gerçek anahtarlarla
   denenmedi; hizmet biçimi değiştirirse kural eskir. Sağlama toplamı yalnızca klasik GitHub token'larında denetlenir.
 - Kurallar kalıba dayanır. Yanlış alarm ve gözden kaçan değer olabilir; bulunan anahtarın geçerli olup olmadığı
   denenmez.
@@ -311,11 +340,11 @@ biter.
   bildirilmez.
 - Token önekleri bir harf veya rakama bitişikse (`xghp_...`) tanınmaz, çünkü sıradan adların içinde de geçebilir.
 - Birden çok satıra bölünmüş değerler birleştirilmez. Özel anahtarlar başlık satırından tanınır.
-- Bayt sırası işareti olmayan UTF-16 dosyalar sıfır baytı içerdiği için ikili sayılır. Arşivlerin içi açılmaz.
+- Bayt sırası işareti olmayan UTF-16 dosyalar sıfır baytı içerdiği için ikili sayılır.
 - Dizin, staged ve geçmiş taramasında boyut sınırını aşan dosya uyarı olarak yazılır ama çıkış kodunu değiştirmez.
   Tek dosya ya da standart girdi sınırı aşarsa çıkış kodu 2 olur.
-- Yalnızca Unix benzeri sistemler hedeflenir. Linux'ta denendi; kabuk tamamlama da Linux'taki bash, zsh ve fish ile denendi. macOS'a özgü kod yoktur; kod
-  Linux'ta `aarch64-apple-darwin` hedefi için tip kontrolünden geçti, ancak macOS'ta **denenmedi**.
+- Yalnızca Unix benzeri sistemler hedeflenir. Linux'ta denendi; kabuk tamamlama da Linux'taki bash, zsh ve fish
+  ile denendi. macOS'a özgü kod yoktur; kod Linux'ta `aarch64-apple-darwin` hedefi için tip kontrolünden geçti, ancak macOS'ta **denenmedi**.
 
 ## Geliştirme
 
@@ -326,3 +355,11 @@ cargo test --locked
 ```
 
 Testlerdeki sahte anahtarlar çalışma anında parçalardan birleştirilir. Testler ağa çıkmaz.
+Yayın adımları [docs/YAYIN.md](docs/YAYIN.md), sürüm notları [CHANGELOG.md](CHANGELOG.md) dosyasındadır. Güvenlik
+açıkları için [SECURITY.md](SECURITY.md) dosyasına bakabilirsiniz.
+
+## Lisans
+
+[MIT](LICENSE). Bazı hizmet kurallarının kalıpları [Gitleaks](https://github.com/gitleaks/gitleaks) projesinden
+uyarlandı (MIT, Copyright (c) 2019 Zachary Rice). Onun ve kullanılan kütüphanelerin lisansları
+[THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır.

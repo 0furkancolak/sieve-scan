@@ -1,4 +1,6 @@
 //! Credentials with a format that only one service or program uses.
+//!
+//! Some patterns are adapted from Gitleaks, whose licence is in `THIRD_PARTY_LICENSES.txt`.
 
 use super::{Definition, Evidence, Origin};
 use crate::severity::Severity::{self, Critical, High, Medium};
