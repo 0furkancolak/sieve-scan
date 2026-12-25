@@ -8,7 +8,7 @@ const BASELINE: &str = "known.txt";
 /// Keeps the baseline itself out of the directory that is scanned.
 const PROJECT: &str = "project";
 
-fn password(value: &str) -> String {
+fn password_line(value: &str) -> String {
     format!("password = '{value}'\n")
 }
 
@@ -37,11 +37,11 @@ fn accepted_findings_pass_and_new_ones_do_not() {
 #[test]
 fn moving_a_line_keeps_it_accepted_but_changing_the_value_does_not() {
     let workspace = Workspace::new();
-    workspace.write("project/a.txt", password("notreal123"));
+    workspace.write("project/a.txt", password_line("notreal123"));
     accept_current(&workspace);
-    workspace.write("project/a.txt", format!("\n\n{}", password("notreal123")));
+    workspace.write("project/a.txt", format!("\n\n{}", password_line("notreal123")));
     check(&workspace).assert(CLEAN, "");
-    workspace.write("project/a.txt", password("notreal124"));
+    workspace.write("project/a.txt", password_line("notreal124"));
     check(&workspace).assert(FOUND, "a.txt:1: quoted-assignment ****\n");
 }
 
@@ -62,7 +62,7 @@ fn a_different_private_key_in_the_same_file_is_new() {
 #[test]
 fn the_file_does_not_contain_the_secret_and_is_salted() {
     let workspace = Workspace::new();
-    workspace.write("project/a.txt", password("notreal123"));
+    workspace.write("project/a.txt", password_line("notreal123"));
     accept_current(&workspace);
     let first = fs::read_to_string(workspace.root.join(BASELINE)).unwrap();
     assert!(first.contains("a.txt") && !first.contains("notreal"));
@@ -75,10 +75,10 @@ fn the_file_does_not_contain_the_secret_and_is_salted() {
 #[test]
 fn updating_keeps_unchanged_lines() {
     let workspace = Workspace::new();
-    workspace.write("project/a.txt", password("notreal123"));
+    workspace.write("project/a.txt", password_line("notreal123"));
     accept_current(&workspace);
     let first = fs::read_to_string(workspace.root.join(BASELINE)).unwrap();
-    workspace.write("project/b.txt", password("notreal123"));
+    workspace.write("project/b.txt", password_line("notreal123"));
     accept_current(&workspace);
     let second = fs::read_to_string(workspace.root.join(BASELINE)).unwrap();
     let added: Vec<&str> = second.lines().filter(|line| !first.lines().any(|old| old == *line)).collect();
@@ -130,7 +130,7 @@ fn works_with_staged_content_and_history() {
 fn a_baseline_that_uses_an_older_rule_name_still_works() {
     let workspace = Workspace::new();
     let key = ["SG", ".", &"FAKE-0123456".repeat(2)[..22], ".", &"FAKE-0123456".repeat(4)[..43]].concat();
-    workspace.write("project/a.txt", password(&key));
+    workspace.write("project/a.txt", password_line(&key));
     accept_current(&workspace);
     let path = workspace.root.join(BASELINE);
     let current = fs::read_to_string(&path).unwrap();
@@ -142,14 +142,14 @@ fn a_baseline_that_uses_an_older_rule_name_still_works() {
 #[test]
 fn a_reason_and_a_last_day_are_kept_for_each_entry() {
     let workspace = Workspace::new();
-    workspace.write("project/a.txt", password("notreal123"));
+    workspace.write("project/a.txt", password_line("notreal123"));
     let args = ["--write-baseline", BASELINE, "--reason", "test server", "--until", "2999-12-31", PROJECT];
     workspace.scan(&args).assert(CLEAN, "");
     let first = fs::read_to_string(workspace.root.join(BASELINE)).unwrap();
     assert!(first.contains("a.txt\n  until 2999-12-31\n  reason test server\n"), "{first}");
     check(&workspace).assert(CLEAN, "");
     // A later entry gets its own note and does not change the first one.
-    workspace.write("project/b.txt", password("notreal456"));
+    workspace.write("project/b.txt", password_line("notreal456"));
     accept_current(&workspace);
     let second = fs::read_to_string(workspace.root.join(BASELINE)).unwrap();
     assert_eq!(second.matches("until").count(), 1, "{second}");
@@ -159,7 +159,7 @@ fn a_reason_and_a_last_day_are_kept_for_each_entry() {
 #[test]
 fn an_expired_entry_is_reported_until_it_gets_a_new_date() {
     let workspace = Workspace::new();
-    workspace.write("project/a.txt", password("notreal123"));
+    workspace.write("project/a.txt", password_line("notreal123"));
     let path = workspace.root.join(BASELINE);
     let accept_until = |date| workspace.scan(&["--write-baseline", BASELINE, "--until", date, PROJECT]);
     accept_until("2999-12-31").assert(CLEAN, "");
