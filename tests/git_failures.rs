@@ -75,6 +75,17 @@ fn a_hanging_repository_check_is_stopped() {
     assert_times_out(&FakeGit::with_check("exec sleep 60 2>&-", "exit 0", "exit 0"));
 }
 
+/// Otherwise the reason would be in the language of the system, and keep its prefix.
+#[test]
+fn git_is_asked_for_english_messages() {
+    let git = FakeGit::with_check("echo \"fatal: locale $LC_ALL\" >&2; exit 1", "exit 0", "exit 0");
+    let mut scanner = git.scanner();
+    let output = scanner.arg("--staged").env("LC_ALL", "tr_TR.UTF-8").output().unwrap();
+    let scan = Scan::from(output);
+    scan.assert(FAILED, "");
+    assert_eq!(scan.stderr, "error: git: locale C\n");
+}
+
 #[test]
 fn git_that_ends_early_always_gives_the_same_message() {
     let git = FakeGit::new(LIST_ONE_FILE, "exit 0");

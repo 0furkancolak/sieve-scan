@@ -14,6 +14,9 @@ pub fn git(arguments: &[&str]) -> Command {
         .args(arguments)
         // A partial clone must not start a download, or a password prompt, from a hook.
         .env("GIT_NO_LAZY_FETCH", "1")
+        // Messages are recognized by their English prefix. On macOS git follows the
+        // system language even if no locale variable is set.
+        .env("LC_ALL", "C")
         .stdin(Stdio::null())
         .stdout(Stdio::piped());
     command
