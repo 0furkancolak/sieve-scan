@@ -29,6 +29,10 @@ impl Secret {
         [length.as_slice(), &self.value, &self.continuation].concat()
     }
 
+    pub fn has_continuation(&self) -> bool {
+        !self.continuation.is_empty()
+    }
+
     /// Never reveals the length, and reveals at most the first four bytes.
     pub fn masked(&self) -> String {
         if self.value.len() < MIN_LENGTH_FOR_PREFIX {

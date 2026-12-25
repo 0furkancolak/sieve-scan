@@ -3,12 +3,14 @@ mod batch;
 mod cli;
 mod commands;
 mod content;
+mod date;
 mod detector;
 mod directory;
 mod entropy;
 mod error;
 mod git;
 mod glob;
+mod groups;
 mod history;
 mod output;
 mod parallel;
@@ -49,7 +51,7 @@ fn scan(options: &Options) -> Result<ExitCode, ScanError> {
     match &options.baseline {
         BaselineUse::None => {}
         BaselineUse::Compare(path) => baseline::apply(path, &mut report)?,
-        BaselineUse::Write(path) => baseline::write(path, &mut report)?,
+        BaselineUse::Write { path, note } => baseline::write(path, note, &mut report)?,
     }
     output::write_report(&report, options.format)?;
     Ok(ExitCode::from(report.exit_code(options.fail_on)))

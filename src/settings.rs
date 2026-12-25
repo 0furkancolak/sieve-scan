@@ -2,6 +2,7 @@ use std::io;
 use std::path::Path;
 
 use crate::content::{self, Content, DEFAULT_MAX_BYTES};
+use crate::date::Date;
 use crate::error::ScanError;
 use crate::glob::Glob;
 use crate::rules::{self, Rule};
@@ -12,6 +13,7 @@ mod tests;
 
 pub const FILE_NAME: &str = ".sieve-scan-allow";
 const INLINE_MARKER: &[u8] = b"sieve-scan:allow";
+const INLINE_UNTIL: &str = "until=";
 const EXPECTED: &str = "expected `path`, `rule`, `severity`, `define` or `include` and its value, see --help";
 const MAX_CUSTOM_RULES: usize = 100;
 const MAX_ID_LENGTH: usize = 64;
@@ -245,6 +247,15 @@ fn is_valid_id(id: &str) -> bool {
         && id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-pub fn has_inline_marker(line: &[u8]) -> bool {
-    line.windows(INLINE_MARKER.len()).any(|window| window == INLINE_MARKER)
+/// `sieve-scan:allow`, optionally followed by a last day as in `until=2027-01-31`.
+pub fn has_inline_marker(line: &[u8], today: Date) -> bool {
+    let Some(start) = line.windows(INLINE_MARKER.len()).position(|window| window == INLINE_MARKER) else {
+        return false;
+    };
+    let rest = String::from_utf8_lossy(&line[start + INLINE_MARKER.len()..]);
+    let Some(date) = rest.trim_start().strip_prefix(INLINE_UNTIL) else {
+        return true;
+    };
+    // A date that cannot be read must not allow the line forever.
+    date.split_whitespace().next().and_then(Date::parse).is_some_and(|until| today <= until)
 }

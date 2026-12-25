@@ -38,8 +38,21 @@ fn rejects_invalid_utf8() {
 
 #[test]
 fn finds_the_inline_marker() {
-    assert!(has_inline_marker(b"x = 1 # sieve-scan:allow"));
-    assert!(!has_inline_marker(b"x = 1 # sieve-scan"));
+    let today = Date::parse("2027-01-31").unwrap();
+    assert!(has_inline_marker(b"x = 1 # sieve-scan:allow", today));
+    assert!(has_inline_marker(b"x = 1 # sieve-scan:allow only a test", today));
+    assert!(!has_inline_marker(b"x = 1 # sieve-scan", today));
+}
+
+#[test]
+fn an_inline_marker_can_end_on_a_day() {
+    let today = Date::parse("2027-01-31").unwrap();
+    for valid in ["until=2027-01-31", "until=2027-02-01 replaced by then", "until=2030-01-01\r"] {
+        assert!(has_inline_marker(format!("x /* sieve-scan:allow {valid}").as_bytes(), today), "{valid}");
+    }
+    for over in ["until=2027-01-30", "until=soon", "until=", "until=2027-02-30"] {
+        assert!(!has_inline_marker(format!("x # sieve-scan:allow {over}").as_bytes(), today), "{over}");
+    }
 }
 
 #[test]

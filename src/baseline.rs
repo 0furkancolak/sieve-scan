@@ -6,12 +6,13 @@
 
 mod fingerprint;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::content::{self, Content};
+use crate::date::Date;
 use crate::detector::Finding;
 use crate::error::ScanError;
 use crate::report::Report;
@@ -23,12 +24,16 @@ mod tests;
 
 /// The number stands for the format and the cost of the hash.
 const HEADER: &str = "sieve-scan-baseline 1";
+/// Used only if an entry has a note, so that other files stay readable for older versions.
+const HEADER_WITH_NOTES: &str = "sieve-scan-baseline 1 with notes";
+const UNTIL_PREFIX: &str = "  until ";
+const REASON_PREFIX: &str = "  reason ";
 const SALT_PREFIX: &str = "salt ";
 /// Makes a file that was cut off recognizable.
 const END: &str = "end";
 const MAX_BASELINE_BYTES: u64 = 64 * 1024 * 1024;
 
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct Entry {
     path: String,
     rule: String,
@@ -37,51 +42,91 @@ struct Entry {
 
 struct Baseline {
     salt: Salt,
-    entries: HashSet<Entry>,
+    entries: BTreeMap<Entry, Note>,
+}
+
+/// Why a finding is accepted, and the last day on which it is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Note {
+    pub reason: Option<String>,
+    pub until: Option<Date>,
+}
+
+impl Note {
+    fn is_expired(&self, today: Date) -> bool {
+        self.until.is_some_and(|until| until < today)
+    }
 }
 
 /// Moves findings listed in the file out of the report.
 pub fn apply(path: &Path, report: &mut Report) -> Result<(), ScanError> {
     let baseline = read(path)?;
-    let places: HashSet<(&str, &str)> =
-        baseline.entries.iter().map(|entry| (entry.path.as_str(), entry.rule.as_str())).collect();
     // The hash is slow on purpose, so only findings that could match are hashed.
-    let candidates = report.findings.iter().flat_map(|finding| {
+    let known = fingerprints(&baseline.salt, listed(&report.findings, &baseline.entries))?;
+    accept(report, |finding| find_note(finding, &baseline.entries, &known).cloned());
+    Ok(())
+}
+
+/// Values whose path and rule are in the file.
+fn listed<'a>(findings: &'a [Finding], entries: &BTreeMap<Entry, Note>) -> Vec<&'a Secret> {
+    let places: HashSet<(&str, &str)> =
+        entries.keys().map(|entry| (entry.path.as_str(), entry.rule.as_str())).collect();
+    let mut secrets = Vec::new();
+    for finding in findings {
         let path = escaped(&finding.path);
         let is_listed = |rule: &str| places.contains(&(path.as_str(), rule));
-        names(finding).filter(|(rule, _)| is_listed(rule)).map(|(_, secret)| secret).collect::<Vec<_>>()
-    });
-    let known = fingerprints(&baseline.salt, candidates)?;
-    let is_accepted = |finding: &Finding| {
-        names(finding).any(|(rule, secret)| {
-            let fingerprint = known.get(secret);
-            fingerprint.is_some_and(|fingerprint| {
-                baseline.entries.contains(&entry(&finding.path, rule, fingerprint.clone()))
-            })
-        })
-    };
+        secrets.extend(names(finding).filter(|(rule, _)| is_listed(rule)).map(|(_, secret)| secret));
+    }
+    secrets
+}
+
+/// Moves findings with a note that has not expired out of the report.
+fn accept(report: &mut Report, note_of: impl Fn(&Finding) -> Option<Note>) {
+    let today = Date::today();
     let total = report.findings.len();
-    report.findings.retain(|finding| !is_accepted(finding));
+    let mut expired = 0;
+    report.findings.retain(|finding| match note_of(finding) {
+        None => true,
+        Some(note) => {
+            let is_expired = note.is_expired(today);
+            expired += usize::from(is_expired);
+            is_expired
+        }
+    });
     report.accepted = total - report.findings.len();
-    Ok(())
+    if expired > 0 {
+        report.warnings.push(format!("{expired} findings were accepted until a date that has passed"));
+    }
 }
 
-/// Accepts everything in the report and replaces the file.
-pub fn write(path: &Path, report: &mut Report) -> Result<(), ScanError> {
-    let salt = existing_salt(path)?.map_or_else(Salt::random, Ok)?;
-    let known = fingerprints(&salt, report.findings.iter().map(|finding| &finding.secret))?;
-    let baseline = Baseline { salt, entries: entries(&report.findings, &known) };
-    replace_file(path, &render(&baseline)).map_err(|error| file_error("write", path, error))?;
-    report.accepted = report.findings.len();
-    report.findings.clear();
-    Ok(())
+fn find_note<'a>(
+    finding: &Finding,
+    entries: &'a BTreeMap<Entry, Note>,
+    known: &HashMap<Secret, Fingerprint>,
+) -> Option<&'a Note> {
+    names(finding)
+        .find_map(|(rule, secret)| entries.get(&entry(&finding.path, rule, known.get(secret)?.clone())))
 }
 
-fn entries(findings: &[Finding], known: &HashMap<Secret, Fingerprint>) -> HashSet<Entry> {
-    findings
-        .iter()
-        .filter_map(|finding| Some(entry(&finding.path, &finding.rule, known.get(&finding.secret)?.clone())))
-        .collect()
+/// Accepts everything in the report and replaces the file. Findings that are already
+/// in the file keep their note, unless it has expired and the new one has a date.
+pub fn write(path: &Path, note: &Note, report: &mut Report) -> Result<(), ScanError> {
+    let old = read_existing(path)?;
+    let current = report.findings.iter().map(|finding| &finding.secret);
+    let known = fingerprints(&old.salt, listed(&report.findings, &old.entries).into_iter().chain(current))?;
+    let today = Date::today();
+    let note_of = |finding: &Finding| match find_note(finding, &old.entries, &known) {
+        Some(earlier) if !earlier.is_expired(today) || note.until.is_none() => earlier.clone(),
+        _ => note.clone(),
+    };
+    let entries = report.findings.iter().filter_map(|finding| {
+        Some((entry(&finding.path, &finding.rule, known.get(&finding.secret)?.clone()), note_of(finding)))
+    });
+    let entries = entries.collect();
+    let text = render(&old.salt, &entries);
+    replace_file(path, &text).map_err(|error| file_error("write", path, error))?;
+    accept(report, |finding| Some(note_of(finding)));
+    Ok(())
 }
 
 fn entry(path: &str, rule: &str, fingerprint: Fingerprint) -> Entry {
@@ -95,11 +140,11 @@ fn names(finding: &Finding) -> impl Iterator<Item = (&str, &Secret)> {
 }
 
 /// Keeping the salt keeps unchanged lines unchanged, which makes updates readable.
-fn existing_salt(path: &Path) -> Result<Option<Salt>, ScanError> {
-    if !path.exists() {
-        return Ok(None);
+fn read_existing(path: &Path) -> Result<Baseline, ScanError> {
+    if path.exists() {
+        return read(path);
     }
-    read(path).map(|baseline| Some(baseline.salt))
+    Ok(Baseline { salt: Salt::random()?, entries: BTreeMap::new() })
 }
 
 fn read(path: &Path) -> Result<Baseline, ScanError> {
@@ -115,12 +160,18 @@ fn file_error(action: &str, path: &Path, error: io::Error) -> ScanError {
     ScanError::io(format!("{action} the baseline {}", path.display()), error)
 }
 
-fn render(baseline: &Baseline) -> String {
-    let mut entries: Vec<&Entry> = baseline.entries.iter().collect();
-    entries.sort();
-    let mut text = format!("{HEADER}\n{SALT_PREFIX}{}\n", baseline.salt);
-    for entry in entries {
+fn render(salt: &Salt, entries: &BTreeMap<Entry, Note>) -> String {
+    let has_notes = entries.values().any(|note| *note != Note::default());
+    let header = if has_notes { HEADER_WITH_NOTES } else { HEADER };
+    let mut text = format!("{header}\n{SALT_PREFIX}{salt}\n");
+    for (entry, note) in entries {
         text.push_str(&format!("{} {} {}\n", entry.fingerprint, entry.rule, entry.path));
+        if let Some(until) = note.until {
+            text.push_str(&format!("{UNTIL_PREFIX}{until}\n"));
+        }
+        if let Some(reason) = &note.reason {
+            text.push_str(&format!("{REASON_PREFIX}{reason}\n"));
+        }
     }
     text.push_str(END);
     text.push('\n');
@@ -129,19 +180,32 @@ fn render(baseline: &Baseline) -> String {
 
 fn parse(text: &str) -> Option<Baseline> {
     let mut lines = text.lines();
-    if lines.next()? != HEADER {
-        return None;
-    }
+    let can_have_notes = match lines.next()? {
+        HEADER => false,
+        HEADER_WITH_NOTES => true,
+        _ => return None,
+    };
     let salt = Salt::parse(lines.next()?.strip_prefix(SALT_PREFIX)?)?;
-    let mut entries = HashSet::new();
+    let mut entries: Vec<(Entry, Note)> = Vec::new();
     loop {
         match lines.next()? {
             END => break,
-            line => entries.insert(parse_entry(line)?),
-        };
+            line if can_have_notes && line.starts_with(' ') => add_note(&mut entries.last_mut()?.1, line)?,
+            line => entries.push((parse_entry(line)?, Note::default())),
+        }
     }
     // Text after the end means that the file was edited or merged badly.
-    lines.next().is_none().then_some(Baseline { salt, entries })
+    lines.next().is_none().then(|| Baseline { salt, entries: entries.into_iter().collect() })
+}
+
+/// A note follows the entry it belongs to.
+fn add_note(note: &mut Note, line: &str) -> Option<()> {
+    if let Some(date) = line.strip_prefix(UNTIL_PREFIX) {
+        note.until = Some(Date::parse(date.trim_end())?);
+    } else {
+        note.reason = Some(line.strip_prefix(REASON_PREFIX)?.to_owned());
+    }
+    Some(())
 }
 
 fn parse_entry(line: &str) -> Option<Entry> {

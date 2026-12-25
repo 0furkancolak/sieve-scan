@@ -24,6 +24,7 @@ fn describes_findings_without_the_secret() {
             "checksum": null,
             "masked": "ghp_****",
         }],
+        "same_value": [],
         "accepted": 0,
         "files_scanned": 1,
         "skipped_binary": 1,
@@ -34,6 +35,16 @@ fn describes_findings_without_the_secret() {
     assert_eq!(parse(&scan), expected);
     assert_eq!(scan.stderr, "");
     assert!(!scan.stdout.contains("FAKE"));
+}
+
+#[test]
+fn lists_the_places_of_a_repeated_value() {
+    let workspace = Workspace::new();
+    workspace.write("a.txt", fake_token());
+    workspace.write("b.txt", format!("\n{}", fake_token()));
+    let report = parse(&workspace.scan(&["--format", "json"]));
+    let place = |path: &str, line: u32| json!({"commit": null, "path": path, "line": line});
+    assert_eq!(report["same_value"], json!([[place("a.txt", 1), place("b.txt", 2)]]));
 }
 
 #[test]

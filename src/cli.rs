@@ -2,8 +2,10 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::baseline::Note;
 use crate::commands::Shell;
 use crate::content::DEFAULT_MAX_BYTES;
+use crate::date::Date;
 use crate::error::ScanError;
 use crate::output::Format;
 use crate::severity::Severity;
@@ -17,6 +19,7 @@ pub use help::{HELP, VERSION};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_TIMEOUT_SECONDS: u64 = 3600;
+const MAX_REASON_LENGTH: usize = 200;
 const LARGEST_MAX_BYTES: u64 = 1024 * 1024 * 1024;
 
 #[derive(Debug, PartialEq)]
@@ -84,7 +87,10 @@ pub enum BaselineUse {
     #[default]
     None,
     Compare(PathBuf),
-    Write(PathBuf),
+    Write {
+        path: PathBuf,
+        note: Note,
+    },
 }
 
 #[derive(Default)]
@@ -97,6 +103,8 @@ struct Arguments {
     since: Option<String>,
     respect_gitignore: bool,
     baseline: BaselineUse,
+    reason: Option<String>,
+    until: Option<Date>,
     format: Option<Format>,
     fail_on: Option<Severity>,
     max_bytes: Option<u64>,
@@ -153,8 +161,10 @@ fn parse_scan(mut args: impl Iterator<Item = OsString>) -> Result<Command, ScanE
             }
             Some("--write-baseline") => {
                 let path = parse_baseline_path(&parsed.baseline, args.next())?;
-                parsed.baseline = BaselineUse::Write(path);
+                parsed.baseline = BaselineUse::Write { path, note: Note::default() };
             }
+            Some("--reason") => parsed.reason = Some(parse_reason(args.next())?),
+            Some("--until") => parsed.until = Some(parse_until(args.next())?),
             Some("--format") => parsed.format = Some(parse_format(args.next())?),
             Some("--fail-on") => parsed.fail_on = Some(parse_severity(args.next())?),
             Some("--max-size") => parsed.max_bytes = Some(parse_size(args.next())?),
@@ -175,13 +185,22 @@ fn into_options(mut parsed: Arguments) -> Result<Options, ScanError> {
         return Err(usage("--timeout only works with --staged, --diff, --history or --respect-gitignore"));
     }
     Ok(Options {
-        baseline: std::mem::take(&mut parsed.baseline),
+        baseline: select_baseline(&mut parsed)?,
         format: parsed.format.unwrap_or(Format::Text),
         fail_on: parsed.fail_on.unwrap_or(Severity::Low),
         max_bytes: parsed.max_bytes.unwrap_or(DEFAULT_MAX_BYTES),
         timeout: parsed.timeout.unwrap_or(DEFAULT_TIMEOUT),
         source: select_source(parsed)?,
     })
+}
+
+fn select_baseline(parsed: &mut Arguments) -> Result<BaselineUse, ScanError> {
+    let given = Note { reason: parsed.reason.take(), until: parsed.until };
+    match std::mem::take(&mut parsed.baseline) {
+        BaselineUse::Write { path, .. } => Ok(BaselineUse::Write { path, note: given }),
+        _ if given != Note::default() => Err(usage("--reason and --until only work with --write-baseline")),
+        other => Ok(other),
+    }
 }
 
 fn select_source(parsed: Arguments) -> Result<Source, ScanError> {
@@ -236,6 +255,21 @@ fn parse_baseline_path(current: &BaselineUse, value: Option<OsString>) -> Result
         return Err(usage("only one of --baseline and --write-baseline can be used"));
     }
     value.map(PathBuf::from).ok_or_else(|| usage("--baseline and --write-baseline need a file"))
+}
+
+fn parse_reason(value: Option<OsString>) -> Result<String, ScanError> {
+    value
+        .and_then(|value| Some(value.to_str()?.trim().to_owned()))
+        .filter(|reason| (1..=MAX_REASON_LENGTH).contains(&reason.chars().count()))
+        .filter(|reason| !reason.contains(char::is_control))
+        .ok_or_else(|| usage("--reason needs one line of at most 200 characters"))
+}
+
+fn parse_until(value: Option<OsString>) -> Result<Date, ScanError> {
+    value
+        .and_then(|value| Date::parse(value.to_str()?))
+        .filter(|until| *until >= Date::today())
+        .ok_or_else(|| usage("--until needs a date that has not passed, such as 2027-01-31"))
 }
 
 fn parse_format(value: Option<OsString>) -> Result<Format, ScanError> {

@@ -30,6 +30,9 @@ Options:
   --baseline FILE     do not report findings listed in this file
   --write-baseline FILE
                       accept all current findings and write them to this file
+  --reason TEXT       with --write-baseline, why the new entries are accepted
+  --until DATE        with --write-baseline, the last day on which the new entries
+                      are accepted, such as 2027-01-31
   --format FORMAT     `text` (default) or `json`
   --fail-on SEVERITY  exit with 0 if every finding is below `low` (default), `medium`,
                       `high` or `critical`
@@ -40,7 +43,8 @@ Options:
   -h, --help          show this help
 
 False alarms:
-  Add a `sieve-scan:allow` comment to the line, or list a path or rule in
+  Add a `sieve-scan:allow` comment to the line, optionally with a last day as in
+  `sieve-scan:allow until=2027-01-31`, or list a path or rule in
   .sieve-scan-allow. With --staged, --diff and --history this file is read from
   the git index, so run `git add` after changing it.
 

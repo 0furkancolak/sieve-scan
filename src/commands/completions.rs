@@ -39,6 +39,8 @@ const OPTIONS: &[CommandOption] = &[
     option("--respect-gitignore", Value::None, "skip files that git ignores"),
     option("--baseline", Value::File, "do not report findings listed in this file"),
     option("--write-baseline", Value::File, "accept all current findings"),
+    option("--reason", Value::Any, "why new baseline entries are accepted"),
+    option("--until", Value::Any, "last day of new baseline entries"),
     option("--format", Value::OneOf("text json"), "output format"),
     option("--fail-on", Value::OneOf("low medium high critical"), "least severity that fails the scan"),
     option("--max-size", Value::Any, "skip larger files"),

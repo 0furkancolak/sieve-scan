@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use crate::date::Date;
 use crate::error::ScanError;
 use crate::rules::{self, Checksum, Rule};
 use crate::secret::Secret;
@@ -69,6 +70,7 @@ impl<'a> Matches<'a> {
 pub struct Detector {
     rules: Vec<Rule>,
     settings: Settings,
+    today: Date,
 }
 
 impl Detector {
@@ -78,7 +80,7 @@ impl Detector {
         let is_replaced = |rule: &Rule| rules.iter().any(|custom| custom.id == rule.id);
         let built_in: Vec<Rule> = rules::compile()?.into_iter().filter(|rule| !is_replaced(rule)).collect();
         rules.extend(built_in);
-        Ok(Self { rules, settings })
+        Ok(Self { rules, settings, today: Date::today() })
     }
 
     pub fn allows_file(&self, path: &str) -> bool {
@@ -97,7 +99,7 @@ impl Detector {
             let from_line = &content[line_start..];
             line_start += line.len() + 1;
             let matches = matches_in(&rules, line);
-            if matches.by_start.is_empty() || settings::has_inline_marker(line) {
+            if matches.by_start.is_empty() || settings::has_inline_marker(line, self.today) {
                 continue;
             }
             // Rules are filtered after matching. Otherwise a general rule would

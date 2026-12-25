@@ -61,6 +61,12 @@ fn reads_sizes_with_units() {
 fn rejects_invalid_combinations() {
     let invalid: &[&[&str]] = &[
         &["--added-only"],
+        &["--reason", "x"],
+        &["--baseline", "a", "--until", "2999-01-01"],
+        &["--write-baseline", "a", "--until", "2020-01-01"],
+        &["--write-baseline", "a", "--until", "soon"],
+        &["--write-baseline", "a", "--reason", " "],
+        &["--write-baseline", "a", "--reason", "a\nb"],
         &["--history", "--added-only"],
         &["--diff"],
         &["--diff", "main", "a"],
@@ -97,5 +103,8 @@ fn rejects_invalid_combinations() {
 fn reads_baseline_options() {
     let path = PathBuf::from("known.txt");
     assert_eq!(options(&["--baseline", "known.txt"]).baseline, BaselineUse::Compare(path.clone()));
-    assert_eq!(options(&["--write-baseline", "known.txt"]).baseline, BaselineUse::Write(path));
+    assert_eq!(
+        options(&["--write-baseline", "known.txt"]).baseline,
+        BaselineUse::Write { path, note: Note::default() }
+    );
 }

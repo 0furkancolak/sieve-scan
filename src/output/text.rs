@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 
 use crate::detector::Finding;
+use crate::groups;
 use crate::report::Report;
 use crate::rules::Checksum;
 use crate::severity::Severity;
@@ -9,17 +10,23 @@ use crate::severity::Severity;
 mod tests;
 
 const SHORT_COMMIT_LENGTH: usize = 12;
+/// Longer lists are in the JSON output.
+const MAX_GROUPS: usize = 10;
+const MAX_PLACES: usize = 5;
 const HINT: &str = "hint: for a false alarm, add a `sieve-scan:allow` comment to the line or a path to .sieve-scan-allow, see --help";
 
 pub fn write_findings(report: &Report, out: &mut impl Write) -> io::Result<()> {
     for finding in &report.findings {
-        if let Some(commit) = &finding.commit {
-            write!(out, "{}:", commit.get(..SHORT_COMMIT_LENGTH).unwrap_or(commit))?;
-        }
-        let path = printable(&finding.path);
-        writeln!(out, "{path}:{}: {} {}", finding.line, finding.rule, finding.secret.masked())?;
+        writeln!(out, "{}: {} {}", place(finding), finding.rule, finding.secret.masked())?;
     }
     out.flush()
+}
+
+fn place(finding: &Finding) -> String {
+    let commit = finding.commit.as_deref().unwrap_or_default();
+    let commit = commit.get(..SHORT_COMMIT_LENGTH).unwrap_or(commit);
+    let separator = if commit.is_empty() { "" } else { ":" };
+    format!("{commit}{separator}{}:{}", printable(&finding.path), finding.line)
 }
 
 pub fn write_summary(report: &Report, out: &mut impl Write) -> io::Result<()> {
@@ -45,9 +52,32 @@ pub fn write_summary(report: &Report, out: &mut impl Write) -> io::Result<()> {
         report.unreadable.len(),
     )?;
     if !report.findings.is_empty() {
+        write_groups(&report.findings, out)?;
         writeln!(out, "severity: {}", severity_counts(&report.findings))?;
         write_checksum_note(&report.findings, out)?;
         writeln!(out, "{HINT}")?;
+    }
+    Ok(())
+}
+
+/// Shows where the same value is, without showing the value.
+fn write_groups(findings: &[Finding], out: &mut impl Write) -> io::Result<()> {
+    let groups = groups::repeated(findings);
+    for group in groups.iter().take(MAX_GROUPS) {
+        let places: Vec<String> =
+            group.findings.iter().take(MAX_PLACES).map(|finding| place(finding)).collect();
+        write!(
+            out,
+            "same value in {} places, {} files: {}",
+            group.findings.len(),
+            group.files(),
+            places.join(", ")
+        )?;
+        let hidden = group.findings.len() - places.len();
+        writeln!(out, "{}", if hidden > 0 { format!(" and {hidden} more") } else { String::new() })?;
+    }
+    if groups.len() > MAX_GROUPS {
+        writeln!(out, "{} more values are repeated", groups.len() - MAX_GROUPS)?;
     }
     Ok(())
 }

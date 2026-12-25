@@ -138,3 +138,40 @@ fn a_baseline_that_uses_an_older_rule_name_still_works() {
     fs::write(&path, current.replace(" sendgrid-key ", " quoted-assignment ")).unwrap();
     check(&workspace).assert(CLEAN, "");
 }
+
+#[test]
+fn a_reason_and_a_last_day_are_kept_for_each_entry() {
+    let workspace = Workspace::new();
+    workspace.write("project/a.txt", password("notreal123"));
+    let args = ["--write-baseline", BASELINE, "--reason", "test server", "--until", "2999-12-31", PROJECT];
+    workspace.scan(&args).assert(CLEAN, "");
+    let first = fs::read_to_string(workspace.root.join(BASELINE)).unwrap();
+    assert!(first.contains("a.txt\n  until 2999-12-31\n  reason test server\n"), "{first}");
+    check(&workspace).assert(CLEAN, "");
+    // A later entry gets its own note and does not change the first one.
+    workspace.write("project/b.txt", password("notreal456"));
+    accept_current(&workspace);
+    let second = fs::read_to_string(workspace.root.join(BASELINE)).unwrap();
+    assert_eq!(second.matches("until").count(), 1, "{second}");
+    check(&workspace).assert(CLEAN, "");
+}
+
+#[test]
+fn an_expired_entry_is_reported_until_it_gets_a_new_date() {
+    let workspace = Workspace::new();
+    workspace.write("project/a.txt", password("notreal123"));
+    let path = workspace.root.join(BASELINE);
+    let accept_until = |date| workspace.scan(&["--write-baseline", BASELINE, "--until", date, PROJECT]);
+    accept_until("2999-12-31").assert(CLEAN, "");
+    let expired = fs::read_to_string(&path).unwrap().replace("2999-12-31", "2020-01-01");
+    fs::write(&path, &expired).unwrap();
+    let finding = "a.txt:1: quoted-assignment ****\n";
+    let scan = check(&workspace);
+    scan.assert(FOUND, finding);
+    assert!(scan.stderr.contains("until a date that has passed"), "{scan:?}");
+    // Updating without a date must not turn it into a permanent exception.
+    workspace.scan(&["--write-baseline", BASELINE, PROJECT]).assert(FOUND, finding);
+    assert_eq!(fs::read_to_string(&path).unwrap(), expired);
+    accept_until("2999-12-31").assert(CLEAN, "");
+    check(&workspace).assert(CLEAN, "");
+}

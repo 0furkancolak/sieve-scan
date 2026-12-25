@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 
 use crate::detector::Finding;
+use crate::groups::{self, Group};
 use crate::report::Report;
 use crate::rules::Checksum;
 
@@ -10,7 +11,9 @@ mod tests;
 pub fn write(report: &Report, out: &mut impl Write) -> io::Result<()> {
     writeln!(out, "{{")?;
     let findings: Vec<String> = report.findings.iter().map(finding).collect();
+    let groups: Vec<String> = groups::repeated(&report.findings).iter().map(group).collect();
     writeln!(out, "  \"findings\": {},", array(&findings))?;
+    writeln!(out, "  \"same_value\": {},", array(&groups))?;
     writeln!(out, "  \"accepted\": {},", report.accepted)?;
     writeln!(out, "  \"files_scanned\": {},", report.scanned)?;
     writeln!(out, "  \"skipped_binary\": {},", report.binary)?;
@@ -19,6 +22,20 @@ pub fn write(report: &Report, out: &mut impl Write) -> io::Result<()> {
     writeln!(out, "  \"warnings\": {}", strings(&report.warnings))?;
     writeln!(out, "}}")?;
     out.flush()
+}
+
+/// The places of one value.
+fn group(group: &Group) -> String {
+    let places: Vec<String> = group
+        .findings
+        .iter()
+        .map(|finding| {
+            let commit = finding.commit.as_deref().map_or("null".to_owned(), string);
+            let path = string(&finding.path);
+            format!("{{\"commit\": {commit}, \"path\": {path}, \"line\": {}}}", finding.line)
+        })
+        .collect();
+    format!("[{}]", places.join(", "))
 }
 
 fn finding(finding: &Finding) -> String {
