@@ -16,8 +16,14 @@ The git modes need `git`.
 Linux (x86_64, glibc 2.35 or newer). `SHA256SUMS` lists the checksums.
 
 ```sh
+# Linux
 tar -xzf sieve-scan-0.1.0-x86_64-unknown-linux-gnu.tar.gz
 install -D sieve-scan-0.1.0-x86_64-unknown-linux-gnu/sieve-scan ~/.local/bin/sieve-scan
+
+# macOS, where ~/.local/bin is not in PATH by default
+unzip sieve-scan-0.1.0-aarch64-apple-darwin.zip
+mkdir -p ~/.local/bin
+install -m 755 sieve-scan-0.1.0-aarch64-apple-darwin/sieve-scan ~/.local/bin/sieve-scan
 ```
 
 If Apple has not notarized the package, macOS blocks the program at first. You can allow it under System Settings →
@@ -61,7 +67,9 @@ option and the settings of `.sieve-scan-allow`, where you can allow paths and ad
 - The formats of services were tested with made-up values only, never with real keys.
 - A baseline holds salted Argon2id fingerprints instead of values. They do not fully protect short, guessable passwords.
 - Values that are split over several lines are not joined. Symbolic links and submodules are not followed.
-- It was tried on Linux. It was **not tried** on macOS, and Windows is not supported.
+- It was tried on Linux, and on macOS 27.3, Apple M4, built from source on an APFS disk. On macOS, fish completions,
+  exFAT disks, graphical git clients and the first start of a downloaded package were **not tried**. Windows is not
+  supported.
 
 The [Turkish README](README.md#sınırlar) has the complete list.
 

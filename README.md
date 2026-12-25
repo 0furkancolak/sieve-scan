@@ -23,7 +23,15 @@ tar -xzf sieve-scan-0.1.0-x86_64-unknown-linux-gnu.tar.gz
 install -D sieve-scan-0.1.0-x86_64-unknown-linux-gnu/sieve-scan ~/.local/bin/sieve-scan
 ```
 
-macOS'ta `sha256sum` yerine `shasum -a 256` kullanılabilir. Paket Apple tarafından onaylanmamışsa macOS programı ilk
+macOS'ta (`sha256sum` yoksa `shasum -a 256` kullanılabilir):
+
+```sh
+unzip sieve-scan-0.1.0-aarch64-apple-darwin.zip
+mkdir -p ~/.local/bin
+install -m 755 sieve-scan-0.1.0-aarch64-apple-darwin/sieve-scan ~/.local/bin/sieve-scan
+```
+
+`~/.local/bin` macOS'ta `PATH` içinde değildir, eklemeniz gerekebilir. Paket Apple tarafından onaylanmamışsa macOS programı ilk
 açılışta engeller; System Settings → Privacy & Security altında izin verebilirsiniz.
 
 **Kaynaktan:** Rust 1.89 ya da yenisi gerekir. Repo dizininde şu komutu çalıştırabilirsiniz:
@@ -57,6 +65,9 @@ hint: for a false alarm, add a `sieve-scan:allow` comment to the line or a path 
 | `sieve-scan init` | Örnek bir `.sieve-scan-allow` dosyası oluşturur. Var olan dosyaya dokunmaz. |
 | `sieve-scan hook` | Pre-commit kancasının metnini yazar, kurmaz. |
 | `sieve-scan completions bash` | Kabuk tamamlama betiğini yazar (`bash`, `zsh`, `fish`). |
+
+Tamamlama bash'te `eval "$(sieve-scan completions bash)"` satırıyla yüklenebilir; bu satır macOS'un bash 3.2'sinde de
+çalışır. zsh ve fish için dosyanın yeri betiğin başında yazar.
 
 `rules` gibi bir ad aynı zamanda bir dizininizse araç tarama yapmadan hata verir; `sieve-scan ./rules`
 yazabilirsiniz.
@@ -189,7 +200,8 @@ exec sieve-scan --staged
 ```
 
 Dosyanın çalıştırılabilir olması gerekir: `chmod +x .git/hooks/pre-commit`. Bundan sonra bulgu varken
-`git commit` durur. Kancayı tek seferliğine atlamak için `git commit --no-verify` kullanılabilir.
+`git commit` durur. Grafik arayüzlü git programları kabuğunuzun `PATH` değerini kullanmayabilir; kanca `sieve-scan`
+bulunamadı derse programın tam yolunu yazabilirsiniz. Kancayı tek seferliğine atlamak için `git commit --no-verify` kullanılabilir.
 
 ### İzin listesi
 
@@ -343,8 +355,15 @@ biter.
 - Bayt sırası işareti olmayan UTF-16 dosyalar sıfır baytı içerdiği için ikili sayılır.
 - Dizin, staged ve geçmiş taramasında boyut sınırını aşan dosya uyarı olarak yazılır ama çıkış kodunu değiştirmez.
   Tek dosya ya da standart girdi sınırı aşarsa çıkış kodu 2 olur.
+- Yollar büyük küçük harfine göre karşılaştırılır. macOS'ta disk bu farkı gözetmese de `.sieve-scan-allow` içindeki
+  `path Build/` satırı `build/` dizinini kapsamaz; bulgu gizlenmez, bildirilir. `.gitignore` için git'in kendi kuralı geçerlidir.
+- macOS'ta adı ayrışık Unicode (NFD) ile yazılmış bir dosya, dizin taramasında diskteki, git modlarında git'in
+  birleştirdiği (NFC) adla görünür. Böyle bir ad için izin satırı ya da taban dosyası kaydı öbür modda eşleşmez ve
+  bulgu yeniden bildirilir.
 - Yalnızca Unix benzeri sistemler hedeflenir. Linux'ta denendi; kabuk tamamlama da Linux'taki bash, zsh ve fish
-  ile denendi. macOS'a özgü kod yoktur; kod Linux'ta `aarch64-apple-darwin` hedefi için tip kontrolünden geçti, ancak macOS'ta **denenmedi**.
+  ile denendi. macOS 27.3, Apple M4 üzerinde APFS diskte kaynaktan derlenip denendi: testler, dizin, tek dosya, standart girdi,
+  git modları, taban dosyası, arşivler, çıktı biçimleri, pre-commit kancası, bash 3.2 ve zsh ile tamamlama. macOS'ta fish
+  ile tamamlama, exFAT disk, grafik git programları ve indirilen paketin ilk açılışı **denenmedi**.
 
 ## Geliştirme
 
