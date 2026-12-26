@@ -101,7 +101,7 @@ sieve-scan --baseline .sieve-scan-baseline
 - Hizmet biçimleri belgelere, bilinen örneklere ve Gitleaks kurallarına göre yazıldı ve uydurma değerlerle denendi, gerçek anahtarlarla denenmedi.
 - CI'da yaygın olan sığ klonda eski commit'ler yoktur. `--history` bunu uyarıyla bildirir, `--diff` çalışmayabilir.
 - 5 MiB'tan büyük dosyalar uyarıyla atlanır, `--max-size` bu sınırı değiştirir. Arşivler yalnızca `--archives` ile açılır.
-- **Windows'ta henüz elle kullanılmadı.** Testler orada GitHub'ın Windows Server 2022 makinesinde koşar. Mac paketinin Intel bölümü Rosetta ile denendi, gerçek bir Intel Mac'te denenmedi.
+- **Windows'ta henüz elle kullanılmadı.** Testler orada GitHub'ın Windows Server 2022 makinesinde koşar. Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı.
 
 Her kural türünün neyi dışarıda bıraktığı [tam listededir](docs/usage.tr.md#sınırlar).
 

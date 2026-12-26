@@ -101,7 +101,7 @@ sieve-scan --baseline .sieve-scan-baseline
 - Die Formate der Dienste stammen aus Dokumentationen, bekannten Beispielen und den Regeln von Gitleaks. Ausprobiert wurden sie mit erfundenen Werten, nicht mit echten Schlüsseln.
 - In einem flachen Klon, wie er in der CI üblich ist, fehlen alte Commits. `--history` warnt davor, und `--diff` funktioniert dort unter Umständen nicht.
 - Dateien über 5 MiB werden mit einer Warnung übersprungen. Mit `--max-size` ändern Sie diese Grenze. Archive werden nur mit `--archives` geöffnet.
-- **Unter Windows hat es noch niemand von Hand benutzt.** Die Tests laufen dort auf einem Rechner von GitHub mit Windows Server 2022. Der Intel-Teil des Mac-Pakets lief mit Rosetta, nicht auf einem echten Intel-Mac.
+- **Unter Windows hat es noch niemand von Hand benutzt.** Die Tests laufen dort auf einem Rechner von GitHub mit Windows Server 2022. Der Intel-Teil des Mac-Pakets wurde nur mit Rosetta gestartet, nie auf einem echten Intel-Mac benutzt.
 
 Was die einzelnen Regelarten auslassen, steht in der [vollständigen Liste](docs/usage.md#limits).
 

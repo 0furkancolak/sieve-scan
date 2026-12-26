@@ -335,8 +335,7 @@ biter.
 - Linux'ta denendi. Kabuk tamamlama da Linux'taki bash, zsh ve fish
   ile denendi. macOS 27.3, Apple M4 üzerinde APFS diskte kaynaktan derlenip denendi: testler, dizin, tek dosya, standart girdi,
   git modları, taban dosyası, arşivler, çıktı biçimleri, pre-commit kancası, bash 3.2 ve zsh ile tamamlama. macOS'ta fish
-  ile tamamlama, exFAT disk, grafik git programları **denenmedi**. Mac paketinin Intel bölümü Rosetta ile denendi, gerçek bir Intel Mac'te
-  denenmedi.
+  ile tamamlama, exFAT disk, grafik git programları **denenmedi**. Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı.
 - Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar, araç orada elle kullanılmadı. Çıktıda ve
   `.sieve-scan-allow` içinde yollar orada da `/` ile yazılır. Pre-commit kancası Git for Windows ile çalışır. PowerShell
   için tamamlama betiği yoktur.
