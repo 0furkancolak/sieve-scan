@@ -23,6 +23,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install sieve-scan
 ```
 
+Installers are on [the page of the latest release](https://github.com/0furkancolak/sieve-scan/releases/latest): `-setup.exe` for Windows, `.deb` for Debian and Ubuntu. The Windows file is not signed, so Windows warns when it is opened.
+
 The git modes need `git`.
 
 **From a package:** see [Releases](https://github.com/0furkancolak/sieve-scan/releases) for macOS (Apple Silicon and
@@ -91,6 +93,6 @@ The [Turkish README](README.md#sınırlar) has the complete list.
 
 ## Licence
 
-[MIT](LICENSE). The patterns of some rules are adapted from [Gitleaks](https://github.com/gitleaks/gitleaks) (MIT,
+[Apache-2.0](LICENSE). The patterns of some rules are adapted from [Gitleaks](https://github.com/gitleaks/gitleaks) (MIT,
 Copyright (c) 2019 Zachary Rice). [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) has its licence and those of the
 libraries. To report a vulnerability, see [SECURITY.md](SECURITY.md).

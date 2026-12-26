@@ -1,8 +1,8 @@
 [package]
 name = "sieve-scan"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
-license = "MIT"
+license = "Apache-2.0"
 repository = "https://github.com/0furkancolak/sieve-scan"
 readme = "README.md"
 keywords = ["secrets", "security", "scanner", "git", "pre-commit"]

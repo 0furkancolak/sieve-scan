@@ -24,6 +24,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install sieve-scan
 ```
 
+Kurulum dosyaları [son sürümün sayfasında](https://github.com/0furkancolak/sieve-scan/releases/latest): Windows için `-setup.exe`, Debian ve Ubuntu için `.deb`. Windows dosyası imzasız olduğu için ilk açılışta uyarı çıkar.
+
 git modları için `git` gerekir.
 
 **Paketten:** Yayımlanan sürümlerin paketleri
@@ -396,6 +398,6 @@ açıkları için [SECURITY.md](SECURITY.md) dosyasına bakabilirsiniz.
 
 ## Lisans
 
-[MIT](LICENSE). Bazı hizmet kurallarının kalıpları [Gitleaks](https://github.com/gitleaks/gitleaks) projesinden
+[Apache-2.0](LICENSE). Bazı hizmet kurallarının kalıpları [Gitleaks](https://github.com/gitleaks/gitleaks) projesinden
 uyarlandı (MIT, Copyright (c) 2019 Zachary Rice). Onun ve kullanılan kütüphanelerin lisansları
 [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır.

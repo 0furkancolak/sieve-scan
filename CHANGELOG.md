@@ -1,7 +1,9 @@
 # Changelog
 
-## 0.1.1
+## 0.2.0
 
+- The licence is Apache-2.0 instead of MIT
+- A setup program for Windows and a `.deb` package for Debian and Ubuntu
 - The Mac package also runs on Macs with an Intel processor.
 - Package for Windows (x86_64).
 - Installation with Homebrew and Scoop.
