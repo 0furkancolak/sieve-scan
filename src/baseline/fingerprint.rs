@@ -1,7 +1,5 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::fs::File;
-use std::io::Read;
 
 use argon2::{Algorithm, Argon2, Block, Params, Version};
 
@@ -30,9 +28,7 @@ pub struct Fingerprint([u8; FINGERPRINT_BYTES]);
 impl Salt {
     pub fn random() -> Result<Self, ScanError> {
         let mut salt = [0; SALT_BYTES];
-        File::open("/dev/urandom")
-            .and_then(|mut source| source.read_exact(&mut salt))
-            .map_err(|error| ScanError::io("read random numbers", error))?;
+        getrandom::fill(&mut salt).map_err(|error| ScanError::io("read random numbers", error.into()))?;
         Ok(Self(salt))
     }
 

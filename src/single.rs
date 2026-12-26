@@ -45,8 +45,9 @@ fn project_name(path: &Path) -> String {
     if let Ok(relative) = path.strip_prefix(&current) {
         return name_of(relative);
     }
-    // The same directory can have another name: `/tmp` is a symlink on macOS, and
-    // letter case does not matter there.
+    // The same directory can have another name: `/tmp` is a symlink on macOS, letter case
+    // does not matter there and on Windows, and Windows also has short names (`PROGRA~1`).
+    let current = current.canonicalize().unwrap_or(current);
     let resolved = resolve_directory(path).filter(|_| path.is_absolute());
     let relative = resolved.as_deref().and_then(|path| path.strip_prefix(&current).ok());
     name_of(relative.unwrap_or(path))
@@ -57,8 +58,10 @@ fn resolve_directory(path: &Path) -> Option<PathBuf> {
     Some(path.parent()?.canonicalize().ok()?.join(path.file_name()?))
 }
 
+/// Written with `/` on every system, like the paths in the settings and in git.
 fn name_of(path: &Path) -> String {
-    without_dots(path).to_string_lossy().into_owned()
+    let name = without_dots(path).to_string_lossy().into_owned();
+    if cfg!(windows) { name.replace('\\', "/") } else { name }
 }
 
 fn without_dots(path: &Path) -> PathBuf {

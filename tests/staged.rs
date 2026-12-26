@@ -133,9 +133,8 @@ fn the_documented_hook_blocks_a_commit_until_it_is_clean() {
 }
 
 fn install_hook(workspace: &Workspace) {
-    use std::os::unix::fs::PermissionsExt;
     let program = env!("CARGO_BIN_EXE_sieve-scan");
     let script = format!("#!/bin/sh\nexec '{program}' --staged\n");
     let hook = workspace.write(".git/hooks/pre-commit", script);
-    fs::set_permissions(hook, fs::Permissions::from_mode(0o755)).unwrap();
+    support::make_executable(&hook);
 }

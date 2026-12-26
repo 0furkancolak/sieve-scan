@@ -3,8 +3,6 @@
 mod support;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::process::Command;
 
 use support::{CLEAN, FAILED, FOUND, Workspace, fake_token};
 
@@ -72,8 +70,8 @@ fn the_printed_hook_is_not_installed_but_works() {
     assert!(!path.exists());
     let program = env!("CARGO_BIN_EXE_sieve-scan");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(&path, hook.stdout.replace("exec sieve-scan", &format!("exec {program}"))).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(&path, hook.stdout.replace("exec sieve-scan", &format!("exec '{program}'"))).unwrap();
+    support::make_executable(&path);
     workspace.write("a.txt", fake_token());
     workspace.git(&["add", "a.txt"]);
     assert!(!workspace.try_git(&["commit", "--quiet", "--message", "x"]).status.success());
@@ -93,6 +91,8 @@ fn a_path_named_like_a_command_is_not_silently_ignored() {
     workspace.scan(&["./rules"]).assert(FOUND, "a.txt:1: github-token ghp_****\n");
 }
 
+/// On Windows, `bash` may be the one of a Linux subsystem.
+#[cfg(unix)]
 #[test]
 fn bash_completes_options_values_and_rules() {
     let workspace = Workspace::new();
@@ -102,7 +102,11 @@ fn bash_completes_options_values_and_rules() {
         let test = format!(
             "source completions.bash; COMP_WORDS=({words}); COMP_CWORD={index}; _sieve_scan; echo ${{COMPREPLY[*]}}"
         );
-        let output = Command::new("bash").args(["-c", &test]).current_dir(&workspace.root).output().unwrap();
+        let output = std::process::Command::new("bash")
+            .args(["-c", &test])
+            .current_dir(&workspace.root)
+            .output()
+            .unwrap();
         assert!(output.stderr.is_empty(), "{output:?}");
         String::from_utf8(output.stdout).unwrap()
     };
@@ -114,6 +118,7 @@ fn bash_completes_options_values_and_rules() {
 }
 
 /// macOS ships bash 3.2, where `source <(...)` defines nothing.
+#[cfg(unix)]
 #[test]
 fn the_documented_line_loads_completions_in_the_system_bash() {
     let workspace = Workspace::new();
@@ -121,7 +126,7 @@ fn the_documented_line_loads_completions_in_the_system_bash() {
     let load = script.lines().next().unwrap().strip_prefix("# Load with: ").unwrap();
     let load = load.replace("sieve-scan", env!("CARGO_BIN_EXE_sieve-scan"));
     let test = format!("{load}; complete -p sieve-scan");
-    let output = Command::new("/bin/bash").args(["-c", &test]).output().unwrap();
+    let output = std::process::Command::new("/bin/bash").args(["-c", &test]).output().unwrap();
     assert!(output.status.success(), "{output:?}");
 }
 

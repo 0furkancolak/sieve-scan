@@ -5,9 +5,7 @@ mod changes;
 mod process;
 mod raw_diff;
 
-use std::ffi::OsString;
 use std::io::{self, Read};
-use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::mpsc;
@@ -65,12 +63,23 @@ pub fn files_not_ignored(directory: &Path, timeout: Duration) -> Result<Vec<Path
     let mut command = git(&["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
     let output = run(command.current_dir(directory), timeout)?;
     let names = output.split(|&byte| byte == 0).filter(|name| !name.is_empty());
-    let mut files: Vec<PathBuf> =
-        names.map(|name| PathBuf::from(OsString::from_vec(name.to_vec()))).collect();
+    let mut files: Vec<PathBuf> = names.map(path_from_git).collect();
     files.sort();
     // A file with a merge conflict is listed once for each version.
     files.dedup();
     Ok(files)
+}
+
+#[cfg(unix)]
+fn path_from_git(name: &[u8]) -> PathBuf {
+    use std::os::unix::ffi::OsStringExt;
+    PathBuf::from(std::ffi::OsString::from_vec(name.to_vec()))
+}
+
+/// Git stores names as UTF-8 on Windows, whatever the language of the system is.
+#[cfg(windows)]
+fn path_from_git(name: &[u8]) -> PathBuf {
+    PathBuf::from(String::from_utf8_lossy(name).into_owned())
 }
 
 fn run(command: &mut std::process::Command, timeout: Duration) -> Result<Vec<u8>, ScanError> {

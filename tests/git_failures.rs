@@ -1,4 +1,6 @@
 //! Replaces `git` with small scripts to check timeouts, broken answers and cleanup.
+//! `git_failures_windows.rs` does this where scripts cannot be started as programs.
+#![cfg(unix)]
 
 mod support;
 

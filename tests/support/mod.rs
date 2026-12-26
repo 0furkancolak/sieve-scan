@@ -66,6 +66,15 @@ impl Workspace {
     }
 }
 
+/// Git for Windows runs every hook, so there is nothing to set there.
+pub fn make_executable(_path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(_path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
 pub fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
     let started = Instant::now();
     while !condition() {

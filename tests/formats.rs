@@ -90,11 +90,17 @@ fn github_annotations_follow_the_severity() {
 #[test]
 fn html_is_self_contained_and_escapes_names() {
     let workspace = Workspace::new();
-    workspace.write("<script>alert(1)<script>.txt", fake_token());
+    // Windows does not allow `<` and `>` in names.
+    let (name, escaped) = if cfg!(windows) {
+        ("a&b.txt", "a&amp;b.txt")
+    } else {
+        ("<script>alert(1)<script>.txt", "&lt;script&gt;alert(1)")
+    };
+    workspace.write(name, fake_token());
     let scan = workspace.scan(&["--format", "html"]);
     assert_eq!(scan.code, Some(FOUND));
     assert!(scan.stdout.starts_with("<!doctype html>") && scan.stdout.ends_with("</html>\n"));
-    assert!(scan.stdout.contains("&lt;script&gt;alert(1)"), "{scan:?}");
+    assert!(scan.stdout.contains(escaped), "{scan:?}");
     for unwanted in ["<script", "http://", "https://", "src="] {
         assert!(!scan.stdout.contains(unwanted), "{unwanted}");
     }

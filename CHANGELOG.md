@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- The Mac package also runs on Macs with an Intel processor.
+- Package for Windows (x86_64).
+- Installation with Homebrew and Scoop.
+
 ## 0.1.0
 
 The first version.

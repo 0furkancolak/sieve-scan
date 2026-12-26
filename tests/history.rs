@@ -141,7 +141,9 @@ fn a_shallow_clone_is_reported_as_incomplete() {
     origin.write("a.txt", "clean");
     commit(&origin, "clean");
     let clone = Workspace::new();
-    let url = format!("file://{}", origin.root.display());
+    let path = origin.root.to_str().unwrap();
+    let url =
+        if cfg!(windows) { format!("file:///{}", path.replace('\\', "/")) } else { format!("file://{path}") };
     clone.git(&["clone", "--quiet", "--depth", "1", &url, "."]);
     let scan = clone.scan(&["--history"]);
     scan.assert(CLEAN, "");

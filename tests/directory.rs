@@ -1,11 +1,8 @@
 mod support;
 
 use std::fs;
-use std::os::unix::fs::symlink;
-use std::path::Path;
-use std::process::{Command, Stdio};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::process::Stdio;
+use std::time::Instant;
 
 use support::{CLEAN, FAILED, FOUND, PATIENCE, Scan, Workspace, fake_token};
 
@@ -66,11 +63,19 @@ fn skips_binary_and_oversized_files_and_says_so() {
 }
 
 #[test]
-fn ignores_git_data_symlinks_and_pipes() {
+fn ignores_git_data() {
+    let workspace = Workspace::new();
+    workspace.write(".git/config", fake_token());
+    workspace.scan(&[]).assert(CLEAN, "");
+}
+
+#[cfg(unix)]
+#[test]
+fn ignores_symlinks_and_pipes() {
+    use std::os::unix::fs::symlink;
     let workspace = Workspace::new();
     let outside = Workspace::new();
     let target = outside.write("secret.txt", fake_token());
-    workspace.write(".git/config", fake_token());
     symlink(target, workspace.root.join("link.txt")).unwrap();
     symlink(&workspace.root, workspace.root.join("loop")).unwrap();
     let pipe = workspace.root.join("pipe");
@@ -78,6 +83,7 @@ fn ignores_git_data_symlinks_and_pipes() {
     workspace.scan(&[]).assert(CLEAN, "");
 }
 
+#[cfg(unix)]
 #[test]
 fn an_allowlist_that_is_a_pipe_fails_instead_of_blocking() {
     let workspace = Workspace::new();
@@ -87,7 +93,7 @@ fn an_allowlist_that_is_a_pipe_fails_instead_of_blocking() {
     let started = Instant::now();
     while !ended && started.elapsed() < PATIENCE {
         ended = scanner.try_wait().unwrap().is_some();
-        thread::sleep(Duration::from_millis(10));
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
     scanner.kill().unwrap();
     let scan = Scan::from(scanner.wait_with_output().unwrap());
@@ -109,10 +115,26 @@ fn a_huge_line_full_of_values_is_scanned_quickly() {
     assert!(started.elapsed() < PATIENCE, "took {:?}", started.elapsed());
 }
 
-fn make_pipe(path: &Path) {
-    assert!(Command::new("mkfifo").arg(path).status().unwrap().success());
+#[cfg(unix)]
+fn make_pipe(path: &std::path::Path) {
+    assert!(std::process::Command::new("mkfifo").arg(path).status().unwrap().success());
 }
 
+/// Another program can keep a file for itself on Windows.
+#[cfg(windows)]
+#[test]
+fn a_file_in_use_is_not_reported_as_clean() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARED_WITH_NOBODY: u32 = 0;
+    let workspace = Workspace::new();
+    let path = workspace.write("locked.txt", "text");
+    let _locked = fs::File::options().read(true).share_mode(SHARED_WITH_NOBODY).open(path).unwrap();
+    let scan = workspace.scan(&[]);
+    scan.assert(FAILED, "");
+    assert!(scan.stderr.contains("could not read locked.txt"), "{scan:?}");
+}
+
+#[cfg(unix)]
 #[test]
 fn a_file_that_cannot_be_read_is_not_reported_as_clean() {
     let workspace = Workspace::new();
@@ -129,7 +151,8 @@ fn a_file_that_cannot_be_read_is_not_reported_as_clean() {
     }
 }
 
-fn set_mode(path: &Path, mode: u32) {
+#[cfg(unix)]
+fn set_mode(path: &std::path::Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
 }

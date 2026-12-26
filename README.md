@@ -11,28 +11,41 @@ pre-commit kancası olarak kullanılabilir.
 
 ## Kurulum
 
+**macOS ve Linux**, [Homebrew](https://brew.sh) ile. Mac paketi Apple Silicon ve Intel işlemcide çalışır:
+
+```sh
+brew install 0furkancolak/tap/sieve-scan
+```
+
+**Windows**, [Scoop](https://scoop.sh) ile:
+
+```powershell
+scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
+scoop install sieve-scan
+```
+
 git modları için `git` gerekir.
 
 **Paketten:** Yayımlanan sürümlerin paketleri
-[Releases](https://github.com/0furkancolak/sieve-scan/releases) sayfasındadır: macOS (Apple Silicon) için `.zip`, Linux
-(x86_64, glibc 2.35 ya da yenisi) için `.tar.gz`. `SHA256SUMS` dosyasıyla paketin bozulmadığı denetlenebilir.
+[Releases](https://github.com/0furkancolak/sieve-scan/releases) sayfasındadır: macOS (Apple Silicon ve Intel)
+ve Windows (x86_64) için `.zip`, Linux (x86_64, glibc 2.35 ya da yenisi) için `.tar.gz`. `SHA256SUMS` dosyasıyla paketin bozulmadığı denetlenebilir.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-tar -xzf sieve-scan-0.1.0-x86_64-unknown-linux-gnu.tar.gz
-install -D sieve-scan-0.1.0-x86_64-unknown-linux-gnu/sieve-scan ~/.local/bin/sieve-scan
+tar -xzf sieve-scan-*-x86_64-unknown-linux-gnu.tar.gz
+install -D sieve-scan-*-x86_64-unknown-linux-gnu/sieve-scan ~/.local/bin/sieve-scan
 ```
 
 macOS'ta (`sha256sum` yoksa `shasum -a 256` kullanılabilir):
 
 ```sh
-unzip sieve-scan-0.1.0-aarch64-apple-darwin.zip
+unzip sieve-scan-*-universal-apple-darwin.zip
 mkdir -p ~/.local/bin
-install -m 755 sieve-scan-0.1.0-aarch64-apple-darwin/sieve-scan ~/.local/bin/sieve-scan
+install -m 755 sieve-scan-*-universal-apple-darwin/sieve-scan ~/.local/bin/sieve-scan
 ```
 
-`~/.local/bin` macOS'ta `PATH` içinde değildir, eklemeniz gerekebilir. Paket Apple tarafından onaylanmamışsa macOS programı ilk
-açılışta engeller; System Settings → Privacy & Security altında izin verebilirsiniz.
+`~/.local/bin` macOS'ta `PATH` içinde değildir, eklemeniz gerekebilir. Mac paketi imzalı ve Apple
+onaylıdır. Windows paketi imzasızdır, elle indirilirse Windows ilk açılışta uyarır.
 
 **Kaynaktan:** Rust 1.89 ya da yenisi gerekir. Repo dizininde şu komutu çalıştırabilirsiniz:
 
@@ -199,7 +212,7 @@ dosyasını şu içerikle oluşturabilirsiniz:
 exec sieve-scan --staged
 ```
 
-Dosyanın çalıştırılabilir olması gerekir: `chmod +x .git/hooks/pre-commit`. Bundan sonra bulgu varken
+Windows dışında dosyanın çalıştırılabilir olması gerekir: `chmod +x .git/hooks/pre-commit`. Bundan sonra bulgu varken
 `git commit` durur. Grafik arayüzlü git programları kabuğunuzun `PATH` değerini kullanmayabilir; kanca `sieve-scan`
 bulunamadı derse programın tam yolunu yazabilirsiniz. Kancayı tek seferliğine atlamak için `git commit --no-verify` kullanılabilir.
 
@@ -360,10 +373,14 @@ biter.
 - macOS'ta adı ayrışık Unicode (NFD) ile yazılmış bir dosya, dizin taramasında diskteki, git modlarında git'in
   birleştirdiği (NFC) adla görünür. Böyle bir ad için izin satırı ya da taban dosyası kaydı öbür modda eşleşmez ve
   bulgu yeniden bildirilir.
-- Yalnızca Unix benzeri sistemler hedeflenir. Linux'ta denendi; kabuk tamamlama da Linux'taki bash, zsh ve fish
+- Linux'ta denendi; kabuk tamamlama da Linux'taki bash, zsh ve fish
   ile denendi. macOS 27.3, Apple M4 üzerinde APFS diskte kaynaktan derlenip denendi: testler, dizin, tek dosya, standart girdi,
   git modları, taban dosyası, arşivler, çıktı biçimleri, pre-commit kancası, bash 3.2 ve zsh ile tamamlama. macOS'ta fish
-  ile tamamlama, exFAT disk, grafik git programları ve indirilen paketin ilk açılışı **denenmedi**.
+  ile tamamlama, exFAT disk, grafik git programları **denenmedi**. Mac paketinin Intel bölümü Rosetta ile denendi, gerçek bir Intel Mac'te
+  denenmedi.
+- Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar, araç orada elle kullanılmadı. Çıktıda ve
+  `.sieve-scan-allow` içinde yollar orada da `/` ile yazılır. Pre-commit kancası Git for Windows ile çalışır. PowerShell
+  için tamamlama betiği yoktur.
 
 ## Geliştirme
 

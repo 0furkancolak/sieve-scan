@@ -3,6 +3,7 @@
 mod support;
 
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::process::Stdio;
 
@@ -45,7 +46,25 @@ fn a_single_file_uses_the_settings_of_the_current_directory() {
     workspace.scan(&["src/a.txt"]).assert(CLEAN, "");
 }
 
+/// Editors pass the letter case that the user once typed.
+#[cfg(windows)]
+#[test]
+fn an_absolute_path_in_other_letter_case_uses_the_same_settings() {
+    let workspace = Workspace::new();
+    workspace.write("project/src/a.txt", fake_token());
+    let path = workspace.root.join("PROJECT").join("src").join("a.txt");
+    let scan = |settings: &str| {
+        workspace.write("project/.sieve-scan-allow", settings);
+        let mut scanner = workspace.scanner();
+        scanner.current_dir(workspace.root.join("project")).arg(&path);
+        Scan::from(scanner.output().unwrap())
+    };
+    scan("path src/\n").assert(CLEAN, "");
+    scan("").assert(FOUND, "src/a.txt:1: github-token ghp_****\n");
+}
+
 /// On macOS `/tmp` and `$TMPDIR` are symlinks, so editors pass such paths.
+#[cfg(unix)]
 #[test]
 fn an_absolute_path_through_a_symlink_uses_the_same_settings() {
     let workspace = Workspace::new();
@@ -124,6 +143,7 @@ fn respect_gitignore_skips_ignored_files_only() {
     workspace.write(".gitignore", "ignored/\n*.log\n");
     workspace.git(&["add", "--force", "tracked-but-ignored.log", "deleted.txt"]);
     std::fs::remove_file(workspace.root.join("deleted.txt")).unwrap();
+    #[cfg(unix)]
     symlink("untracked.txt", workspace.root.join("link.txt")).unwrap();
     let scan = workspace.scan(&["--respect-gitignore"]);
     scan.assert(

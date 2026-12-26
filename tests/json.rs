@@ -10,14 +10,16 @@ fn parse(scan: &Scan) -> Value {
 #[test]
 fn describes_findings_without_the_secret() {
     let workspace = Workspace::new();
-    workspace.write("a \"b\"\n\u{1b}ş.txt", format!("\n{}", fake_token()));
+    // Windows does not allow quotes and control characters in names.
+    let name = if cfg!(windows) { "a 'b' ş.txt" } else { "a \"b\"\n\u{1b}ş.txt" };
+    workspace.write(name, format!("\n{}", fake_token()));
     workspace.write("binary", "\0");
     let scan = workspace.scan(&["--format", "json"]);
     assert_eq!(scan.code, Some(FOUND));
     let expected = json!({
         "findings": [{
             "commit": null,
-            "path": "a \"b\"\n\u{1b}ş.txt",
+            "path": name,
             "line": 2,
             "rule": "github-token",
             "severity": "critical",
