@@ -209,23 +209,13 @@ eklenebilir. Derecesi `high` olur, `severity` ile değiştirilebilir.
 
 ## Arşivden kurulum
 
-macOS ve Windows arşivleri `.zip`, Linux arşivi `.tar.gz` biçimindedir. Linux'ta:
+macOS'ta program `brew install 0furkancolak/tap/sieve-scan` ile, Windows'ta `-setup.exe` veya Scoop ile kurulabilir. Linux için `.tar.gz` de vardır:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
 tar -xzf sieve-scan-*-x86_64-unknown-linux-gnu.tar.gz
 install -D sieve-scan-*-x86_64-unknown-linux-gnu/sieve-scan ~/.local/bin/sieve-scan
 ```
-
-macOS'ta (`sha256sum` yoksa `shasum -a 256` kullanılabilir):
-
-```sh
-unzip sieve-scan-*-universal-apple-darwin.zip
-mkdir -p ~/.local/bin
-install -m 755 sieve-scan-*-universal-apple-darwin/sieve-scan ~/.local/bin/sieve-scan
-```
-
-`~/.local/bin` macOS'ta `PATH` içinde değildir, eklemeniz gerekebilir.
 
 ## Nasıl çalışır
 

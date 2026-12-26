@@ -53,10 +53,9 @@ scoop install sieve-scan
 
 | System | File |
 | --- | --- |
-| Windows (x86_64) | `-setup.exe`, installs for your user and adds the program to `PATH`, or `.zip` |
+| Windows (x86_64) | `-setup.exe`, installs for your user and adds the program to `PATH` |
 | Debian and Ubuntu (x86_64) | `.deb` |
 | Other Linux (x86_64, glibc 2.35 or newer) | `.tar.gz` |
-| macOS (Apple Silicon and Intel) | `.zip` |
 
 The Mac package is signed and notarized by Apple. The Windows files are not signed, so Windows warns when you open a copy you downloaded by hand. You can check a download against the `SHA256SUMS` file on the same page. The git options need `git`.
 

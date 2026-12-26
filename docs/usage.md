@@ -178,23 +178,13 @@ If the expression has a group, the first group is the secret, otherwise the whol
 
 ## Installing from an archive
 
-The archives for macOS and Windows are `.zip` files, the one for Linux is a `.tar.gz`. On Linux:
+On macOS, `brew install 0furkancolak/tap/sieve-scan` installs the program. On Windows, the `-setup.exe` or Scoop does. For Linux there is also a `.tar.gz`:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
 tar -xzf sieve-scan-*-x86_64-unknown-linux-gnu.tar.gz
 install -D sieve-scan-*-x86_64-unknown-linux-gnu/sieve-scan ~/.local/bin/sieve-scan
 ```
-
-On macOS (where `shasum -a 256` can replace a missing `sha256sum`):
-
-```sh
-unzip sieve-scan-*-universal-apple-darwin.zip
-mkdir -p ~/.local/bin
-install -m 755 sieve-scan-*-universal-apple-darwin/sieve-scan ~/.local/bin/sieve-scan
-```
-
-`~/.local/bin` is not on the `PATH` of macOS, so you may have to add it.
 
 ## How it works
 
