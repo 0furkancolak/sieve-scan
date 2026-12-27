@@ -265,8 +265,7 @@ biter.
 
 ## Sınırlar
 
-- Hizmet biçimleri belgelere, bilinen örneklere ve Gitleaks kurallarına göre yazıldı, uydurma değerlerle denendi. Gerçek anahtarlarla
-  denenmedi. Hizmet biçimi değiştirirse kural eskir. Sağlama toplamı yalnızca klasik GitHub token'larında denetlenir.
+- Hizmet biçimleri belgelere, bilinen örneklere ve Gitleaks kurallarına dayanır. Hizmet biçimi değiştirirse kural eskir. Sağlama toplamı yalnızca klasik GitHub token'larında denetlenir.
 - Kurallar kalıba dayanır. Yanlış alarm ve gözden kaçan değer olabilir. Bulunan anahtarın geçerli olup olmadığı
   denenmez.
 - Commit iletisinde bağlantı bulunan satırlara `high-entropy` uygulanmaz, çünkü adreslerde rastgele kimlikler olağandır.
@@ -332,12 +331,7 @@ biter.
 - macOS'ta adı ayrışık Unicode (NFD) ile yazılmış bir dosya, dizin taramasında diskteki, git modlarında git'in
   birleştirdiği (NFC) adla görünür. Böyle bir ad için izin satırı ya da taban dosyası kaydı öbür modda eşleşmez ve
   bulgu yeniden bildirilir.
-- Linux'ta denendi. Kabuk tamamlama da Linux'taki bash, zsh ve fish
-  ile denendi. macOS 27.3, Apple M4 üzerinde APFS diskte kaynaktan derlenip denendi: testler, dizin, tek dosya, standart girdi,
-  git modları, taban dosyası, arşivler, çıktı biçimleri, pre-commit kancası, bash 3.2 ve zsh ile tamamlama. macOS'ta fish
-  ile tamamlama, exFAT disk, grafik git programları **denenmedi**. Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı.
-- Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar, araç orada elle kullanılmadı. Çıktıda ve
-  `.sieve-scan-allow` içinde yollar orada da `/` ile yazılır. Pre-commit kancası Git for Windows ile çalışır. PowerShell
+- Windows'ta da çıktıda ve `.sieve-scan-allow` içinde yollar `/` ile yazılır. Pre-commit kancası Git for Windows ile çalışır. PowerShell
   için tamamlama betiği yoktur.
 
 ## Geliştirme

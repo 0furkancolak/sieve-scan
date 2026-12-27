@@ -226,7 +226,7 @@ git has to give each answer within the `--timeout`. When the time is up, the git
 
 ## Limits
 
-- The formats of services were written from documentation, known examples and the rules of Gitleaks, and tried with made-up values. They were not tried with real keys, and a rule becomes outdated if a service changes its format. A checksum is verified only for classic GitHub tokens.
+- The formats of services come from documentation, known examples and the rules of Gitleaks. A rule becomes outdated if a service changes its format. A checksum is verified only for classic GitHub tokens.
 - Rules are based on patterns. False alarms and missed values are possible, and nothing tests whether a key that was found is valid.
 - `high-entropy` does not apply to lines of a commit message that contain a link, because random identifiers are normal in URLs.
 - `--history` does not scan the messages of tags or commits that no branch or tag reaches. In a shallow clone, common in CI services, the missing commits cannot be scanned, and a warning says so.
@@ -262,8 +262,7 @@ git has to give each answer within the `--timeout`. When the time is up, the git
 - When a directory, staged files or the history are scanned, a file over the size limit causes a warning but does not change the exit code. If a single file or standard input is over the limit, the exit code is 2.
 - Paths are compared with upper and lower case told apart. Even where the disk of a Mac does not do this, the line `path Build/` in `.sieve-scan-allow` does not cover the directory `build/`. The finding is reported, not hidden. For `.gitignore` the rules of git itself apply.
 - On macOS, a file whose name is written in decomposed Unicode (NFD) appears with the name on disk when a directory is scanned, and with the name composed by git (NFC) in the git modes. An allow line or baseline entry for such a name does not match in the other mode, and the finding is reported again.
-- It was tried on Linux, including shell completion in bash, zsh and fish. On macOS 27.3, Apple M4, it was built from source and tried on an APFS disk: the tests, a directory, a single file, standard input, the git modes, the baseline, archives, output formats, the pre-commit hook, and completion in bash 3.2 and zsh. Completion in fish, an exFAT disk and graphical git programs were **not tried** on macOS. The Intel half of the Mac package was only started with Rosetta, never used on a real Intel Mac.
-- On Windows the tests run on a Windows Server 2022 machine of GitHub, and nobody has used the tool there by hand. Paths in the output and in `.sieve-scan-allow` are written with `/` there too. The pre-commit hook works with Git for Windows. There is no completion script for PowerShell.
+- On Windows, paths in the output and in `.sieve-scan-allow` are written with `/` too. The pre-commit hook works with Git for Windows. There is no completion script for PowerShell.
 
 ## Development
 

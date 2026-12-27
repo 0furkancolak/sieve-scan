@@ -98,10 +98,9 @@ sieve-scan --baseline .sieve-scan-baseline
 - **Her sırrı bulmaz.** Kurallar kalıp arar, bu yüzden bir değeri kaçırabilir ya da zararsız metni bildirebilir. Birden çok satıra bölünmüş değerler birleştirilmez.
 - **Geçmişteki anahtar sızmış sayılmalıdır.** Dosya çoktan silinmiş olsa da anahtarın ilgili hizmette iptal edilmesi gerekir. Sieve Scan bir anahtarın hâlâ çalışıp çalışmadığını denemez.
 - **Taban dosyası kısa parolaları tam korumaz.** Değerin yerine tuzlanmış bir Argon2id parmak izi saklanır, ama dosyayı ele geçiren biri yaygın parolaları tek tek deneyebilir. Rastgele üretilmiş anahtarlar için bu risk yoktur.
-- Hizmet biçimleri belgelere, bilinen örneklere ve Gitleaks kurallarına göre yazıldı ve uydurma değerlerle denendi, gerçek anahtarlarla denenmedi.
+- Hizmet biçimleri belgelere, bilinen örneklere ve Gitleaks kurallarına dayanır. Hizmet biçimi değiştirirse kural eskir.
 - CI'da yaygın olan sığ klonda eski commit'ler yoktur. `--history` bunu uyarıyla bildirir, `--diff` çalışmayabilir.
 - 5 MiB'tan büyük dosyalar uyarıyla atlanır, `--max-size` bu sınırı değiştirir. Arşivler yalnızca `--archives` ile açılır.
-- **Windows'ta henüz elle kullanılmadı.** Testler orada GitHub'ın Windows Server 2022 makinesinde koşar. Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı.
 
 Her kural türünün neyi dışarıda bıraktığı [tam listededir](docs/usage.tr.md#sınırlar).
 

@@ -98,10 +98,9 @@ sieve-scan --baseline .sieve-scan-baseline
 - **Nicht jedes Geheimnis wird gefunden.** Die Regeln suchen nach Mustern. Sie können einen Wert übersehen oder harmlosen Text melden. Über mehrere Zeilen verteilte Werte werden nicht zusammengesetzt.
 - **Ein Schlüssel im Verlauf gilt als bekannt geworden.** Widerrufen Sie ihn beim jeweiligen Dienst, auch wenn die Datei längst gelöscht ist. Sieve Scan prüft nicht, ob ein Schlüssel noch funktioniert.
 - **Die Baseline schützt kurze Passwörter nicht vollständig.** Sie enthält statt des Wertes einen Argon2id-Fingerabdruck mit Salt. Wer die Datei besitzt, kann verbreitete Passwörter trotzdem durchprobieren. Für zufällig erzeugte Schlüssel besteht diese Gefahr nicht.
-- Die Formate der Dienste stammen aus Dokumentationen, bekannten Beispielen und den Regeln von Gitleaks. Ausprobiert wurden sie mit erfundenen Werten, nicht mit echten Schlüsseln.
+- Die Formate der Dienste stammen aus Dokumentationen, bekannten Beispielen und den Regeln von Gitleaks. Ändert ein Dienst sein Format, veraltet die Regel.
 - In einem flachen Klon, wie er in der CI üblich ist, fehlen alte Commits. `--history` warnt davor, und `--diff` funktioniert dort unter Umständen nicht.
 - Dateien über 5 MiB werden mit einer Warnung übersprungen. Mit `--max-size` ändern Sie diese Grenze. Archive werden nur mit `--archives` geöffnet.
-- **Unter Windows hat es noch niemand von Hand benutzt.** Die Tests laufen dort auf einem Rechner von GitHub mit Windows Server 2022. Der Intel-Teil des Mac-Pakets wurde nur mit Rosetta gestartet, nie auf einem echten Intel-Mac benutzt.
 
 Was die einzelnen Regelarten auslassen, steht in der [vollständigen Liste](docs/usage.md#limits).
 

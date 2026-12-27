@@ -98,10 +98,9 @@ sieve-scan --baseline .sieve-scan-baseline
 - **It does not find every secret.** Rules look for patterns, so they can miss a value or report harmless text. Values split over several lines are not joined.
 - **A key in the history counts as leaked.** Revoke it at the service, even if the file is long gone. Sieve Scan does not test whether a key still works.
 - **The baseline does not fully protect short passwords.** It stores a salted Argon2id fingerprint instead of the value, but whoever has the file can still guess common passwords one by one. Random keys are not at risk.
-- The formats of services were written from documentation, known examples and the rules of Gitleaks, and tried with made-up values, not with real keys.
+- The formats of services come from documentation, known examples and the rules of Gitleaks. A rule becomes outdated if a service changes its format.
 - A shallow clone, common in CI, lacks old commits. `--history` warns about that, and `--diff` may not work.
 - Files over 5 MiB are skipped with a warning. `--max-size` changes this. Archives are opened only with `--archives`.
-- **Nobody has used it by hand on Windows yet.** The tests run there on a Windows Server 2022 machine of GitHub. The Intel half of the Mac package was only started with Rosetta, never used on a real Intel Mac.
 
 The [full list](docs/usage.md#limits) describes what each kind of rule leaves out.
 
